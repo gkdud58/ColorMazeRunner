@@ -69,14 +69,13 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) dir += right();
 	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) dir -= right();
 
-	if (glm::length(dir) < 0.0001f)
-		return;
 
-	//--- 대각선(W+D)으로 갈 때 더 빨라지지 않게 길이를 1로 맞춤
+	if (glm::length(dir) < 0.0001f) {
+		return;
+	}
+
 	glm::vec3 delta = glm::normalize(dir) * moveSpeed * dt;
 
-	//--- x, z를 따로 움직여 본다
-	//--- 벽에 비스듬히 부딪혔을 때 막힌 축만 멈추고 나머지 축으로는 미끄러지듯 이동할 수 있다
 	glm::vec3 next = position;
 	next.x += delta.x;
 	if (isBlocked == nullptr || !isBlocked(next))
@@ -86,4 +85,9 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 	next.z += delta.z;
 	if (isBlocked == nullptr || !isBlocked(next))
 		position.z = next.z;
+
+
+
+
+
 }

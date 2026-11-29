@@ -134,7 +134,7 @@ void init_enemy() {
 const glm::vec3 ENEMY_COLOR = glm::vec3(1.0f, 0.8f, 0.8f);
 
 void draw_enemy(Shader* shader) {
-	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.5f, 0.0f))
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.5f, 110.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(2.0f));
 	shader->setMat4("model", model);
 	shader->setVec3("objectColor", ENEMY_COLOR);

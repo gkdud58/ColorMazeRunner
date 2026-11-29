@@ -142,7 +142,7 @@ int main(int argc, char** argv)
 	init_gun();
 
 	//--- 카메라: 원점의 장애물에서 z+10 떨어진 곳에서 -z 방향(장애물 쪽)을 바라보며 시작
-	camera = new Camera(glm::vec3(0.0f, PLAYER_EYE_HEIGHT, 10.0f), -90.0f);
+	camera = new Camera(glm::vec3(0.0f, PLAYER_EYE_HEIGHT, 115.0f), -90.0f);
 
 	glfwSetKeyCallback(window, key_callback);
 	glfwSetCursorPosCallback(window, cursor_callback);
