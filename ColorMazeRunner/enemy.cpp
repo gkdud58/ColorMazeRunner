@@ -228,7 +228,9 @@ void init_enemy_texture(const char* textureFile) {
 		printf("텍스처 로드 실패: %s\n", textureFile);
 		return;
 	}
-	GLenum format = (nrChannel == 4) ? GL_RGBA : GL_RGB;
+	GLenum format = GL_RGB;
+	if (nrChannel == 4)
+		format = GL_RGBA;
 
 	glGenTextures(1, &enemytexture);
 	glBindTexture(GL_TEXTURE_2D, enemytexture);
