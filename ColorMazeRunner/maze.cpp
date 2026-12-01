@@ -85,7 +85,7 @@ void apply_manual_walls();
 void init_maze() {
 	Vertex* vertices; size_t objVertexCount;
 	Face* faces; size_t faceCount;
-	read_obj_file("cube.obj", &vertices, &objVertexCount, &faces, &faceCount);
+	read_obj_file("obj/cube.obj", &vertices, &objVertexCount, &faces, &faceCount);
 
 	glm::vec3 offset(-0.5f, -0.5f, -0.5f);
 

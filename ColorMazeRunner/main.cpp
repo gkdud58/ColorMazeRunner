@@ -15,12 +15,19 @@ void draw_maze(Shader* shader);
 void init_item();
 void draw_item(Shader* shader);
 void init_enemy();
-void draw_enemy(Shader* shader);
 GLvoid drawScene();
 
-// 텍스쳐매핑
-void init_enemy_texture(const char* textureFile);
-void draw_enemy_textured(Shader* shader);
+// 몬스터
+void init_zombie_texture(const char* textureFile, GLuint& outTexture);
+void init_criper_texture(const char* textureFile, GLuint& outTexture);
+void init_enderman_texture(const char* textureFile, GLuint& outTexture);
+
+void bind_texture(Shader* shader, GLuint texture);
+
+void draw_zombie_textured(Shader* shader, glm::vec3 worldPos);
+void draw_criper_textured(Shader* shader, glm::vec3 worldPos);
+void draw_enderman_textured(Shader* shader, glm::vec3 worldPos);
+
 Shader* enemyTexShader = nullptr;
 
 // ***************************************************************************************************************************************
@@ -40,6 +47,13 @@ bool firstMouse = true;  // 첫 입력 때 시점이 확 튀지 않게 하기 �
 // 조명
 const glm::vec3 lightPos = glm::vec3(0.0f, 15.0f, 10.0f);
 const glm::vec3 lightColor = glm::vec3(1.0f, 1.0f, 1.0f); // 조명 색
+
+
+
+// 몬스터
+GLuint zombieTex, steveTex, rakkoTex, endermanTex, criperTex;
+
+
 
 //--- 그리기 콜백 함수
 GLvoid drawScene() {
@@ -66,14 +80,33 @@ GLvoid drawScene() {
 	draw_maze(floorShader);
 	draw_item(floorShader);
 
+
+	// ********************************************************************** 몬스터
 	enemyTexShader->use();
 	enemyTexShader->setMat4("viewTransform", view);
 	enemyTexShader->setMat4("projectionTransform", proj);
-	draw_enemy_textured(enemyTexShader);  //--- 좀비는 총보다 먼저: 총이 깊이버퍼를 지우기 전에 벽과 깊이테스트가 되어야 함
 
+	bind_texture(enemyTexShader, zombieTex);
+	draw_zombie_textured(enemyTexShader, glm::vec3(5.0f, 0.0f, 108.0f));
+
+	bind_texture(enemyTexShader, steveTex);
+	draw_zombie_textured(enemyTexShader, glm::vec3(-5.0f, 0.0f, 108.0f));
+	
+	bind_texture(enemyTexShader, rakkoTex);
+	draw_zombie_textured(enemyTexShader, glm::vec3(10.0f, 0.0f, 108.0f));
+
+	bind_texture(enemyTexShader, endermanTex);
+	draw_enderman_textured(enemyTexShader, glm::vec3(-15.0f, 0.0f, 108.0f));
+
+	bind_texture(enemyTexShader, criperTex);
+	draw_criper_textured(enemyTexShader, glm::vec3(-20.0f, 0.0f, 108.0f));
+
+	//총
 	floorShader->use();  //--- 다시 floorShader로 전환
-
 	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽/좀비보다 앞에 보이게, 깊이버퍼를 지우고 그림)
+
+
+
 
 	// 미니맵뷰포트
 	glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));  
@@ -91,7 +124,6 @@ GLvoid drawScene() {
 
 	draw_maze(floorShader);
 	draw_item(floorShader);
-	draw_enemy(floorShader);
 }
 
 
@@ -175,7 +207,12 @@ int main(int argc, char** argv)
 
 	// 몬스터
 	init_enemy();
-	init_enemy_texture("Resources/zombie.png");
+	init_zombie_texture("Resources/zombie.png", zombieTex);
+	init_zombie_texture("Resources/christmas_steve.png", steveTex);
+	init_zombie_texture("Resources/rakko_skin.png", rakkoTex);
+	init_enderman_texture("Resources/enderman_simple.png", endermanTex);
+	init_criper_texture("Resources/criper.png", criperTex);
+	
 
 	//--- 카메라: 원점의 장애물에서 z+10 떨어진 곳에서 -z 방향(장애물 쪽)을 바라보며 시작
 	camera = new Camera(glm::vec3(0.0f, PLAYER_EYE_HEIGHT, 115.0f), -90.0f);
