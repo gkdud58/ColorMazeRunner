@@ -12,6 +12,8 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
+#include <GL/glfw3.h>
+
 namespace {
 	const int MAX_LINE_LENGTH = 234;
 
@@ -136,23 +138,6 @@ void init_enemy() {
 }
 
 
-
-// ========================= 큐브 그리는 용도 / 큐브추가 여기서 =========================
-const glm::vec3 ENEMY_COLOR = glm::vec3(1.0f, 0.8f, 0.8f);
-
-void draw_enemy(Shader* shader) {
-	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.5f, 110.0f))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(2.0f));
-	shader->setMat4("model", model);
-	shader->setVec3("objectColor", ENEMY_COLOR);
-	glBindVertexArray(vao);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-}
-
-
-
-
-
 // ========================= 텍스쳐 매핑 하는 곳 =========================
 void appendBox(std::vector<float>& verts, glm::vec3 center, glm::vec3 size, glm::vec2 uvOrigin, float texSize) {
 	float hx = size.x * 0.5f, hy = size.y * 0.5f, hz = size.z * 0.5f;
@@ -200,14 +185,20 @@ void init_enemy_texture(const char* textureFile) {
 	std::vector<float> verts;
 
 	// 쌓아올림: 다리(0~12) + 몸통(12~24) + 머리(24~32)
-	appendBox(verts, glm::vec3(0, 28, 0), glm::vec3(8, 8, 8), glm::vec2(0, 0), TEX_SIZE); // 머리
-	appendBox(verts, glm::vec3(0, 18, 0), glm::vec3(8, 12, 4), glm::vec2(16, 16), TEX_SIZE); // 몸통
-	appendBox(verts, glm::vec3(-6, 18, 0), glm::vec3(4, 12, 4), glm::vec2(40, 16), TEX_SIZE); // 오른팔
-	appendBox(verts, glm::vec3(6, 18, 0), glm::vec3(4, 12, 4), glm::vec2(32, 48), TEX_SIZE); // 왼팔
-	appendBox(verts, glm::vec3(-2, 6, 0), glm::vec3(4, 12, 4), glm::vec2(0, 16), TEX_SIZE); // 오른다리
-	appendBox(verts, glm::vec3(2, 6, 0), glm::vec3(4, 12, 4), glm::vec2(16, 48), TEX_SIZE); // 왼다리
+	// 
+	// 머리, 몸통
+	appendBox(verts, glm::vec3(0, 27, 0), glm::vec3(8, 8, 8), glm::vec2(0, 0), TEX_SIZE);   // 머리
+	appendBox(verts, glm::vec3(0, 17, 0), glm::vec3(8, 12, 4), glm::vec2(16, 16), TEX_SIZE); // 몸통
 
+	// 팔
+	appendBox(verts, glm::vec3(0, -7, 0), glm::vec3(4, 12, 4), glm::vec2(40, 16), TEX_SIZE); // 오른팔
+	appendBox(verts, glm::vec3(0, -7, 0), glm::vec3(4, 12, 4), glm::vec2(32, 48), TEX_SIZE); // 왼팔
+	// 다리
+	appendBox(verts, glm::vec3(0, -6, 0), glm::vec3(4, 12, 4), glm::vec2(0, 16), TEX_SIZE);  // 오른다리
+	appendBox(verts, glm::vec3(0, -6, 0), glm::vec3(4, 12, 4), glm::vec2(16, 48), TEX_SIZE); // 왼다리
 	texture_count = (int)(verts.size() / 5);
+
+
 
 	glGenVertexArrays(1, &texVao);
 	glBindVertexArray(texVao);
@@ -245,14 +236,65 @@ void init_enemy_texture(const char* textureFile) {
 
 
 
+
+
+
+// ========================= 큐브 그리는 용도 / 큐브추가 여기서 =========================
+const glm::vec3 ENEMY_COLOR = glm::vec3(1.0f, 0.8f, 0.8f);
+
+void draw_enemy(Shader* shader) {
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.5f, 110.0f))
+		* glm::scale(glm::mat4(1.0f), glm::vec3(2.0f));
+	shader->setMat4("model", model);
+	shader->setVec3("objectColor", ENEMY_COLOR);
+	glBindVertexArray(vao);
+	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
+}
+
+
+
 void draw_enemy_textured(Shader* shader) {
-	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.0f, 108.0f))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(0.08f));  
-	shader->setMat4("modelTransform", model);
+
+	const int PART_VERTS = 36;  //
+
+	glm::mat4 base = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.0f, 108.0f))
+		* glm::rotate(glm::mat4(1.0f), glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f))
+		* glm::scale(glm::mat4(1.0f), glm::vec3(0.08f));
+
 	shader->setFloat("texScale", 1.0f);
 	shader->setInt("outTexture", 0);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, enemytexture);
 	glBindVertexArray(texVao);
-	glDrawArrays(GL_TRIANGLES, 0, texture_count);
+
+	//머리, 몸통
+	shader->setMat4("modelTransform", base);
+	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 2);
+
+	//팔
+	float armLift = 80.0f;
+
+	glm::mat4 rightArm = base
+		* glm::translate(glm::mat4(1.0f), glm::vec3(-6, 23, 0))   // 어깨 위치
+		* glm::rotate(glm::mat4(1.0f), glm::radians(armLift), glm::vec3(1, 0, 0));
+	shader->setMat4("modelTransform", rightArm);
+	glDrawArrays(GL_TRIANGLES, PART_VERTS * 2, PART_VERTS);
+	glm::mat4 leftArm = base
+		* glm::translate(glm::mat4(1.0f), glm::vec3(6, 23, 0))
+		* glm::rotate(glm::mat4(1.0f), glm::radians(armLift), glm::vec3(1, 0, 0));
+	shader->setMat4("modelTransform", leftArm);
+	glDrawArrays(GL_TRIANGLES, PART_VERTS * 3, PART_VERTS);
+
+
+	float legSwing = sin((float)glfwGetTime() * 4.0f) * 30.0f;
+	glm::mat4 rightLeg = base
+		* glm::translate(glm::mat4(1.0f), glm::vec3(-2, 12, 0))   // 엉덩이 위치
+		* glm::rotate(glm::mat4(1.0f), glm::radians(legSwing), glm::vec3(1, 0, 0));
+	shader->setMat4("modelTransform", rightLeg);
+	glDrawArrays(GL_TRIANGLES, PART_VERTS * 4, PART_VERTS);
+	glm::mat4 leftLeg = base
+		* glm::translate(glm::mat4(1.0f), glm::vec3(2, 12, 0))
+		* glm::rotate(glm::mat4(1.0f), glm::radians(-legSwing), glm::vec3(1, 0, 0));
+	shader->setMat4("modelTransform", leftLeg);
+	glDrawArrays(GL_TRIANGLES, PART_VERTS * 5, PART_VERTS);
 }

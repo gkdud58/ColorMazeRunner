@@ -66,14 +66,14 @@ GLvoid drawScene() {
 	draw_maze(floorShader);
 	draw_item(floorShader);
 
-	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽보다 앞에 보이게)
-
 	enemyTexShader->use();
 	enemyTexShader->setMat4("viewTransform", view);
 	enemyTexShader->setMat4("projectionTransform", proj);
-	draw_enemy_textured(enemyTexShader);
+	draw_enemy_textured(enemyTexShader);  //--- 좀비는 총보다 먼저: 총이 깊이버퍼를 지우기 전에 벽과 깊이테스트가 되어야 함
 
-	floorShader->use();  //--- 다시 floorShader로 전환 (안 하면 미니맵이 enemyTexShader로 그려짐)
+	floorShader->use();  //--- 다시 floorShader로 전환
+
+	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽/좀비보다 앞에 보이게, 깊이버퍼를 지우고 그림)
 
 	// 미니맵뷰포트
 	glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));  
