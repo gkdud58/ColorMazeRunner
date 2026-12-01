@@ -264,7 +264,12 @@ void apply_manual_walls() {
 	set_wall(19, 9, East, true);
 	set_wall(18, 9, East, true);
 	set_wall(19, 10, South, true);
-	set_wall(2, 6, South, true);
+	set_wall(10, 3, South, true);
+	set_wall(10, 19, South, true);
+	set_wall(1, 6, South, true);
+	set_wall(5, 17, South, false);
+	set_wall(10, 10, South, false);
+	set_wall(14, 1, East, false);
 }
 
 
