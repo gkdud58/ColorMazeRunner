@@ -12,6 +12,10 @@ void main(void)
 
 	if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
 		FragColor = vec4(1.0, 1.0, 1.0, 1.0);	//--- 이미지 범위 밖(여백)은 흰색으로 채움
-	else
-		FragColor = texture (outTexture, uv);
+	else {
+		vec4 texColor = texture(outTexture, uv);
+		if (texColor.a < 0.1)
+			discard;   // 투명 배경은 안 그림
+		FragColor = texColor;
+	}
 }

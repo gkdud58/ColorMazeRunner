@@ -18,6 +18,11 @@ void init_enemy();
 void draw_enemy(Shader* shader);
 GLvoid drawScene();
 
+// 텍스쳐매핑
+void init_enemy_texture(const char* textureFile);
+void draw_enemy_textured(Shader* shader);
+Shader* enemyTexShader = nullptr;
+
 // ***************************************************************************************************************************************
 
 //--- 필요한 변수 선언
@@ -60,10 +65,15 @@ GLvoid drawScene() {
 
 	draw_maze(floorShader);
 	draw_item(floorShader);
-	draw_enemy(floorShader);
 
 	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽보다 앞에 보이게)
 
+	enemyTexShader->use();
+	enemyTexShader->setMat4("viewTransform", view);
+	enemyTexShader->setMat4("projectionTransform", proj);
+	draw_enemy_textured(enemyTexShader);
+
+	floorShader->use();  //--- 다시 floorShader로 전환 (안 하면 미니맵이 enemyTexShader로 그려짐)
 
 	// 미니맵뷰포트
 	glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));  
@@ -156,14 +166,16 @@ int main(int argc, char** argv)
 
 	//--- 세이더 읽어와서 세이더 프로그램 만들기
 	floorShader = new Shader("light_vertex.glsl", "light_fragment.glsl");
-
-
+	enemyTexShader = new Shader("tex_vertex.glsl", "tex_fragment.glsl");
 
 	//--- VBO, VAO 생성하고 설정하기
 	init_maze();
 	init_item();
-	init_enemy();
 	init_gun();
+
+	// 몬스터
+	init_enemy();
+	init_enemy_texture("Resources/zombie.png");
 
 	//--- 카메라: 원점의 장애물에서 z+10 떨어진 곳에서 -z 방향(장애물 쪽)을 바라보며 시작
 	camera = new Camera(glm::vec3(0.0f, PLAYER_EYE_HEIGHT, 115.0f), -90.0f);

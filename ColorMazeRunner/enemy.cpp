@@ -8,6 +8,7 @@
 #include <gl/glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
+#include <vector>
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
@@ -137,7 +138,6 @@ void init_enemy() {
 
 
 // ========================= 큐브 그리는 용도 / 큐브추가 여기서 =========================
-
 const glm::vec3 ENEMY_COLOR = glm::vec3(1.0f, 0.8f, 0.8f);
 
 void draw_enemy(Shader* shader) {
@@ -147,4 +147,110 @@ void draw_enemy(Shader* shader) {
 	shader->setVec3("objectColor", ENEMY_COLOR);
 	glBindVertexArray(vao);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
+}
+
+
+
+
+
+// ========================= 텍스쳐 매핑 하는 곳 =========================
+void appendBox(std::vector<float>& verts, glm::vec3 center, glm::vec3 size, glm::vec2 uvOrigin, float texSize) {
+	float hx = size.x * 0.5f, hy = size.y * 0.5f, hz = size.z * 0.5f;
+	float w = size.x, h = size.y, d = size.z;
+	float u = uvOrigin.x, v = uvOrigin.y;
+
+	auto uvOf = [&](float px, float py, float pw, float ph) {
+		float u0 = px / texSize, u1 = (px + pw) / texSize;
+		float v0 = 1.0f - (py + ph) / texSize, v1 = 1.0f - py / texSize;
+		return glm::vec4(u0, v0, u1, v1);
+		};
+
+	//--- 마크 스킨 표준 박스 UV 펼침 공식 (top/bottom/right/front/left/back)
+	glm::vec4 topUV = uvOf(u + d, v, w, d);
+	glm::vec4 botUV = uvOf(u + d + w, v, w, d);
+	glm::vec4 rightUV = uvOf(u, v + d, d, h);
+	glm::vec4 frontUV = uvOf(u + d, v + d, w, h);
+	glm::vec4 leftUV = uvOf(u + d + w, v + d, d, h);
+	glm::vec4 backUV = uvOf(u + 2 * d + w, v + d, w, h);
+
+	auto quad = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d2, glm::vec4 uv) {
+		float u0 = uv.x, v0 = uv.y, u1 = uv.z, v1 = uv.w;
+		float tri[6][5] = {
+			{ a.x,a.y,a.z, u0,v0 }, { b.x,b.y,b.z, u1,v0 }, { c.x,c.y,c.z, u1,v1 },
+			{ a.x,a.y,a.z, u0,v0 }, { c.x,c.y,c.z, u1,v1 }, { d2.x,d2.y,d2.z, u0,v1 },
+		};
+		for (auto& row : tri)
+			for (float f : row)
+				verts.push_back(f);
+		};
+
+	glm::vec3 c = center;
+	quad({ c.x - hx,c.y + hy,c.z - hz }, { c.x + hx,c.y + hy,c.z - hz }, { c.x + hx,c.y + hy,c.z + hz }, { c.x - hx,c.y + hy,c.z + hz }, topUV);   // +y
+	quad({ c.x - hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z + hz }, { c.x - hx,c.y - hy,c.z + hz }, botUV);   // -y
+	quad({ c.x - hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z - hz }, { c.x + hx,c.y + hy,c.z - hz }, { c.x - hx,c.y + hy,c.z - hz }, frontUV); // -z (정면)
+	quad({ c.x - hx,c.y - hy,c.z + hz }, { c.x + hx,c.y - hy,c.z + hz }, { c.x + hx,c.y + hy,c.z + hz }, { c.x - hx,c.y + hy,c.z + hz }, backUV);  // +z
+	quad({ c.x - hx,c.y - hy,c.z - hz }, { c.x - hx,c.y - hy,c.z + hz }, { c.x - hx,c.y + hy,c.z + hz }, { c.x - hx,c.y + hy,c.z - hz }, rightUV); // -x
+	quad({ c.x + hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z + hz }, { c.x + hx,c.y + hy,c.z + hz }, { c.x + hx,c.y + hy,c.z - hz }, leftUV);  // +x
+}
+
+
+
+void init_enemy_texture(const char* textureFile) {
+	const float TEX_SIZE = 64.0f;
+	std::vector<float> verts;
+
+	// 쌓아올림: 다리(0~12) + 몸통(12~24) + 머리(24~32)
+	appendBox(verts, glm::vec3(0, 28, 0), glm::vec3(8, 8, 8), glm::vec2(0, 0), TEX_SIZE); // 머리
+	appendBox(verts, glm::vec3(0, 18, 0), glm::vec3(8, 12, 4), glm::vec2(16, 16), TEX_SIZE); // 몸통
+	appendBox(verts, glm::vec3(-6, 18, 0), glm::vec3(4, 12, 4), glm::vec2(40, 16), TEX_SIZE); // 오른팔
+	appendBox(verts, glm::vec3(6, 18, 0), glm::vec3(4, 12, 4), glm::vec2(32, 48), TEX_SIZE); // 왼팔
+	appendBox(verts, glm::vec3(-2, 6, 0), glm::vec3(4, 12, 4), glm::vec2(0, 16), TEX_SIZE); // 오른다리
+	appendBox(verts, glm::vec3(2, 6, 0), glm::vec3(4, 12, 4), glm::vec2(16, 48), TEX_SIZE); // 왼다리
+
+	texture_count = (int)(verts.size() / 5);
+
+	glGenVertexArrays(1, &texVao);
+	glBindVertexArray(texVao);
+	glGenBuffers(1, &texVbo);
+	glBindBuffer(GL_ARRAY_BUFFER, texVbo);
+	glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STATIC_DRAW);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
+	glEnableVertexAttribArray(1);
+
+
+
+	int widthImage, heightImage, nrChannel;
+	stbi_set_flip_vertically_on_load(true);
+	unsigned char* imgData = stbi_load(textureFile, &widthImage, &heightImage, &nrChannel, 0);
+	if (imgData == nullptr) {
+		printf("텍스처 로드 실패: %s\n", textureFile);
+		return;
+	}
+	GLenum format = (nrChannel == 4) ? GL_RGBA : GL_RGB;
+
+	glGenTextures(1, &enemytexture);
+	glBindTexture(GL_TEXTURE_2D, enemytexture);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexImage2D(GL_TEXTURE_2D, 0, format, widthImage, heightImage, 0, format, GL_UNSIGNED_BYTE, imgData);
+
+	stbi_image_free(imgData);
+}
+
+
+
+void draw_enemy_textured(Shader* shader) {
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.0f, 108.0f))
+		* glm::scale(glm::mat4(1.0f), glm::vec3(0.08f));  
+	shader->setMat4("modelTransform", model);
+	shader->setFloat("texScale", 1.0f);
+	shader->setInt("outTexture", 0);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, enemytexture);
+	glBindVertexArray(texVao);
+	glDrawArrays(GL_TRIANGLES, 0, texture_count);
 }
