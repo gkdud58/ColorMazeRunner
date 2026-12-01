@@ -6,18 +6,24 @@ out vec4 FragColor;
 uniform vec3 lightPos;     //--- 조명 위치
 uniform vec3 lightColor;   //--- 조명 색
 uniform vec3 objectColor;  //--- 객체 색
+uniform vec3 topColor;     //--- 추가: 윗면 색
 uniform vec3 viewPos;      //--- 카메라 위치
 uniform bool lightOn;      //--- m: 조명 켜기/끄기
 uniform bool unlit;        //--- true: 조명 계산 없이 objectColor 그대로 (조명 표시 도형, 궤도)
 
 void main()
 {
+	vec3 normalVector = normalize(Normal);
+
+    vec3 baseColor = objectColor;
+    if (dot(normalVector, vec3(0.0, 1.0, 0.0)) > 0.9) {
+        baseColor = topColor;   //--- 윗면이면 색 교체
+    }
+	
 	if (unlit) {
-		FragColor = vec4(objectColor, 1.0);
+		FragColor = vec4(baseColor, 1.0);
 		return;
 	}
-
-	vec3 normalVector = normalize(Normal);
 
 	//--- 주변 조명 (조명이 꺼져도 완전히 까맣지는 않게 아주 약하게 남긴다)
 	float ambientStrength = 0.08;
@@ -44,6 +50,6 @@ void main()
 		specular = 0.8 * specularLight * lightColor;
 	}
 
-	vec3 result = (ambient + diffuse + specular) * objectColor;
+	vec3 result = (ambient + diffuse + specular) * baseColor;
 	FragColor = vec4(result, 1.0);
 }

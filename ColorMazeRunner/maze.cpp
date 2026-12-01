@@ -150,7 +150,9 @@ const float FLOOR_THICKNESS = 0.4f;
 const float MAZE_SIZE = 200.0f;
 
 const glm::vec3 WALL_COLOR = glm::vec3(0.85f, 0.85f, 0.85f);
-const float WALL_THICKNESS = 0.2f;
+const glm::vec3 WALL_TOP_COLOR = glm::vec3(0,0,0);
+
+const float WALL_THICK = 1.0f;
 const float WAY_WIDE = 10.0f;
 
 const float wall4_width = (MAZE_SIZE / 2) - (WAY_WIDE / 2);
@@ -262,6 +264,7 @@ void apply_manual_walls() {
 	set_wall(19, 9, East, true);
 	set_wall(18, 9, East, true);
 	set_wall(19, 10, South, true);
+	set_wall(2, 6, South, true);
 }
 
 
@@ -276,48 +279,56 @@ void draw_maze(Shader* shader) {
 		* glm::scale(glm::mat4(1.0f), glm::vec3(FLOOR_SIZE, FLOOR_THICKNESS, FLOOR_SIZE));
 	shader->setMat4("model", floor);
 	shader->setVec3("objectColor", FLOOR_COLOR);
+	shader->setVec3("topColor", FLOOR_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
 	// 오른쪽 벽
 	glm::mat4 wall1 = glm::translate(glm::mat4(1.0f), glm::vec3(MAZE_SIZE/2, 0.0f, 0.0f))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 20.0f, MAZE_SIZE));
+		* glm::scale(glm::mat4(1.0f), glm::vec3(WALL_THICK, 20.0f, MAZE_SIZE));
 	shader->setMat4("model", wall1);
 	shader->setVec3("objectColor", WALL_COLOR);
+	shader->setVec3("topColor", WALL_TOP_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
 	// 왼쪽벽
 	glm::mat4 wall2 = glm::translate(glm::mat4(1.0f), glm::vec3(-MAZE_SIZE/2, 0.0f, 0.0f))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 20.0f, MAZE_SIZE));
+		* glm::scale(glm::mat4(1.0f), glm::vec3(WALL_THICK, 20.0f, MAZE_SIZE));
 	shader->setMat4("model", wall2);
 	shader->setVec3("objectColor", WALL_COLOR);
+	shader->setVec3("topColor", WALL_TOP_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
 	// 출구(왼뒷벽)
 	glm::mat4 wall3_1 = glm::translate(glm::mat4(1.0f), glm::vec3(-30, 0.0f, -(MAZE_SIZE/2)))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(140, 20.0f, 1.0f));
+		* glm::scale(glm::mat4(1.0f), glm::vec3(140, 20.0f, WALL_THICK));
 	shader->setMat4("model", wall3_1);
 	shader->setVec3("objectColor", WALL_COLOR);
+	shader->setVec3("topColor", WALL_TOP_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 	// 출구(오뒷벽)
 	glm::mat4 wall3_2 = glm::translate(glm::mat4(1.0f), glm::vec3(75, 0.0f, -(MAZE_SIZE / 2)))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(50, 20.0f, 1.0f));
+		* glm::scale(glm::mat4(1.0f), glm::vec3(50, 20.0f, WALL_THICK));
 	shader->setMat4("model", wall3_2);
 	shader->setVec3("objectColor", WALL_COLOR);
+	shader->setVec3("topColor", WALL_TOP_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
 	// 입구(왼앞벽)
 	glm::mat4 wall4_1 = glm::translate(glm::mat4(1.0f), glm::vec3(-50, 0.0f, MAZE_SIZE/2))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(100, 20.0f, 1.0f));
+		* glm::scale(glm::mat4(1.0f), glm::vec3(100, 20.0f, WALL_THICK));
 	shader->setMat4("model", wall4_1);
 	shader->setVec3("objectColor", WALL_COLOR);
+	shader->setVec3("topColor", WALL_TOP_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
 	// 입구(오앞벽)
 	glm::mat4 wall4_2 = glm::translate(glm::mat4(1.0f), glm::vec3(55, 0.0f, MAZE_SIZE/2))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(90, 20.0f, 1.0f));
+		* glm::scale(glm::mat4(1.0f), glm::vec3(90, 20.0f, WALL_THICK));
 	shader->setMat4("model", wall4_2);
 	shader->setVec3("objectColor", WALL_COLOR);
+	shader->setVec3("topColor", WALL_TOP_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
+
 	// 미로 내부 벽
 	for (int row = 0; row < GRID_N; row++) {
 		for (int col = 0; col < GRID_N; col++) {
@@ -326,17 +337,19 @@ void draw_maze(Shader* shader) {
 
 			if (grid[row][col].wall[East]) {
 				glm::mat4 wallE = glm::translate(glm::mat4(1.0f), glm::vec3(cx + WAY_WIDE / 2.0f, 0.0f, cz))
-					* glm::scale(glm::mat4(1.0f), glm::vec3(WALL_THICKNESS, 20.0f, WAY_WIDE));
+					* glm::scale(glm::mat4(1.0f), glm::vec3(WALL_THICK, 20.0f, WAY_WIDE));
 				shader->setMat4("model", wallE);
 				shader->setVec3("objectColor", WALL_COLOR);
+				shader->setVec3("topColor", WALL_TOP_COLOR);
 				glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 			}
 
 			if (grid[row][col].wall[South]) {
 				glm::mat4 wallS = glm::translate(glm::mat4(1.0f), glm::vec3(cx, 0.0f, cz + WAY_WIDE / 2.0f))
-					* glm::scale(glm::mat4(1.0f), glm::vec3(WAY_WIDE, 20.0f, WALL_THICKNESS));
+					* glm::scale(glm::mat4(1.0f), glm::vec3(WAY_WIDE, 20.0f, WALL_THICK));
 				shader->setMat4("model", wallS);
 				shader->setVec3("objectColor", WALL_COLOR);
+				shader->setVec3("topColor", WALL_TOP_COLOR);
 				glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 			}
 		}

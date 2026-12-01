@@ -41,6 +41,9 @@ GLvoid drawScene() {
 	glClearColor(0.5f, 0.7f, 1.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+	// 메인뷰포트
+	glViewport(0, 0, width, height);
+
 	floorShader->use();
 
 	//--- 뷰잉 변환, 투영 변환 (카메라에서 받아옴)
@@ -60,7 +63,28 @@ GLvoid drawScene() {
 	draw_enemy(floorShader);
 
 	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽보다 앞에 보이게)
+
+
+	// 미니맵뷰포트
+	glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));  
+	glm::mat4 top_proj = glm::ortho(-110.0f, 110.0f, -110.0f, 110.0f, 0.1f, 300.0f);
+
+
+	int minimap = 550;
+
+	glViewport(width - minimap - 20, height - minimap*3.2, minimap, minimap);
+	glClear(GL_DEPTH_BUFFER_BIT);
+	
+	floorShader->setMat4("view", top_view);
+	floorShader->setMat4("projection", top_proj);
+	floorShader->setInt("unlit", 1);
+
+	draw_maze(floorShader);
+	draw_item(floorShader);
+	draw_enemy(floorShader);
 }
+
+
 
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 	if (action != GLFW_PRESS)
