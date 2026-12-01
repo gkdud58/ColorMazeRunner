@@ -7,12 +7,19 @@
 #include <gl/glm/glm.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
 
+#include <cmath>
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+
 namespace {
 	const int MAX_LINE_LENGTH = 234;
 
 	struct Vertex { float x, y, z; };
 	struct Face { unsigned int v1, v2, v3; };
 
+	GLuint texVao, texVbo;
+	int texture_count;
+	GLuint enemytexture;
 
 	void read_newline(char* str) {
 		char* pos;

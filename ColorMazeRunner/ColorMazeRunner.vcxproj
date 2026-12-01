@@ -143,6 +143,8 @@
     <None Include="fragment.glsl" />
     <None Include="light_fragment.glsl" />
     <None Include="light_vertex.glsl" />
+    <None Include="tex_fragment.glsl" />
+    <None Include="tex_vertex.glsl" />
     <None Include="vertex.glsl" />
   </ItemGroup>
   <ItemGroup>
@@ -158,6 +160,7 @@
     <ClInclude Include="camera.h" />
     <ClInclude Include="gun.h" />
     <ClInclude Include="Shader.h" />
+    <ClInclude Include="stb_image.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
