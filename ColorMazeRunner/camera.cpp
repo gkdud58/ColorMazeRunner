@@ -12,7 +12,8 @@ namespace {
 
 Camera::Camera(const glm::vec3& startPos, float startYaw)
 	: position(startPos), yaw(startYaw), pitch(0.0f), fov(75.0f),
-	moveSpeed(5.0f), mouseSensitivity(0.1f), isBlocked(nullptr)
+	moveSpeed(5.0f), sprintMultiplier(1.8f), isSprinting(false),
+	mouseSensitivity(0.1f), isBlocked(nullptr)
 {}
 
 //--- 구면 좌표 -> 방향 벡터
@@ -71,10 +72,17 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 
 
 	if (glm::length(dir) < 0.0001f) {
+		isSprinting = false;
 		return;
 	}
 
-	glm::vec3 delta = glm::normalize(dir) * moveSpeed * dt;
+	//--- Shift(왼쪽/오른쪽 둘 다)를 누르고 움직이면 달리기
+	bool shift = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
+		|| glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+	isSprinting = shift;
+
+	float speed = moveSpeed * (isSprinting ? sprintMultiplier : 1.0f);
+	glm::vec3 delta = glm::normalize(dir) * speed * dt;
 
 	glm::vec3 next = position;
 	next.x += delta.x;

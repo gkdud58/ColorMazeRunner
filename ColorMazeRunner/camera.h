@@ -13,7 +13,9 @@ public:
 	float pitch;             //--- 상하 회전 각도(도). 위아래로 뒤집히지 않게 ±89로 제한
 	float fov;               //--- 시야각(도). 2단계 우클릭 줌에서 이 값을 줄이면 확대됨
 
-	float moveSpeed;         //--- 초당 이동 거리
+	float moveSpeed;         //--- 초당 이동 거리 (걷기)
+	float sprintMultiplier;  //--- Shift 누르고 달릴 때 걷기 속도의 몇 배
+	bool isSprinting;        //--- 지금 달리는 중인지 (총 흔들기, 스태미나 등에서 참고용)
 	float mouseSensitivity;  //--- 마우스 1픽셀당 회전 각도(도)
 
 	//--- 충돌 검사 함수 (2단계에서 연결). 그 위치로 가면 안 되면 true를 돌려준다.
@@ -30,5 +32,5 @@ public:
 	glm::mat4 projectionMatrix(float aspect) const;
 
 	void processMouse(float dx, float dy);              //--- 마우스 이동량으로 시점 회전
-	void processKeyboard(GLFWwindow* window, float dt);  //--- WASD 이동
+	void processKeyboard(GLFWwindow* window, float dt);  //--- WASD 이동, Shift 달리기
 };
