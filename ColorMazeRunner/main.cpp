@@ -1,4 +1,5 @@
 ﻿#include <iostream>
+#include <vector>
 #include <GL/glew.h>
 #include <GL/glfw3.h>
 
@@ -12,6 +13,7 @@
 //--- 사용자 정의 함수
 void init_maze();
 void draw_maze(Shader* shader);
+bool maze_is_blocked(const glm::vec3& pos);  //--- 그 위치에 서면 벽과 겹치는지 (충돌 검사)
 void init_item();
 void draw_item(Shader* shader);
 void init_enemy();
@@ -53,6 +55,57 @@ const glm::vec3 lightColor = glm::vec3(1.0f, 1.0f, 1.0f); // 조명 색
 // 몬스터
 GLuint zombieTex, steveTex, rakkoTex, endermanTex, criperTex;
 
+//--- 몬스터 목록: 그리기와 충돌 검사가 같은 위치를 쓴다 (몬스터를 움직이려면 pos만 바꾸면 충돌도 따라감)
+enum MonsterType { MONSTER_ZOMBIE, MONSTER_CRIPER, MONSTER_ENDERMAN };  // 좀비/스티브/랏코는 같은 모양(ZOMBIE)에 텍스처만 다름
+
+struct Monster {
+	MonsterType type;
+	GLuint texture;
+	glm::vec3 pos;
+};
+
+std::vector<Monster> monsters;
+
+//--- 몬스터 추가/위치 수정은 여기서 (텍스처를 읽은 뒤에 호출해야 함)
+void init_monsters() {
+	monsters.clear();
+	monsters.push_back({ MONSTER_ZOMBIE,   zombieTex,   glm::vec3(5.0f, 0.0f, 108.0f) });
+	monsters.push_back({ MONSTER_ZOMBIE,   steveTex,    glm::vec3(-5.0f, 0.0f, 108.0f) });
+	monsters.push_back({ MONSTER_ZOMBIE,   rakkoTex,    glm::vec3(10.0f, 0.0f, 108.0f) });
+	monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f) });
+	monsters.push_back({ MONSTER_CRIPER,   criperTex,   glm::vec3(-20.0f, 0.0f, 108.0f) });
+}
+
+void draw_monsters(Shader* shader) {
+	for (const Monster& m : monsters) {
+		bind_texture(shader, m.texture);
+		switch (m.type) {
+		case MONSTER_ZOMBIE:   draw_zombie_textured(shader, m.pos);   break;
+		case MONSTER_CRIPER:   draw_criper_textured(shader, m.pos);   break;
+		case MONSTER_ENDERMAN: draw_enderman_textured(shader, m.pos); break;
+		}
+	}
+}
+
+//--- 충돌 검사: 플레이어가 pos에 서면 벽이나 몬스터와 겹치는지
+//--- 플레이어와 몬스터를 위에서 본 원으로 보고, 두 원의 중심 거리가 반지름 합보다 가까우면 겹침
+const float PLAYER_COLLIDE_RADIUS = 0.5f;   // maze.cpp의 PLAYER_RADIUS와 같은 값
+const float MONSTER_COLLIDE_RADIUS = 0.6f;  // 몬스터 몸통 반 폭 정도
+
+bool player_is_blocked(const glm::vec3& pos) {
+	if (maze_is_blocked(pos))
+		return true;
+
+	float minDist = PLAYER_COLLIDE_RADIUS + MONSTER_COLLIDE_RADIUS;
+	for (const Monster& m : monsters) {
+		float dx = pos.x - m.pos.x;
+		float dz = pos.z - m.pos.z;
+		if (dx * dx + dz * dz < minDist * minDist)
+			return true;
+	}
+	return false;
+}
+
 
 
 //--- 그리기 콜백 함수
@@ -86,24 +139,12 @@ GLvoid drawScene() {
 	enemyTexShader->setMat4("viewTransform", view);
 	enemyTexShader->setMat4("projectionTransform", proj);
 
-	bind_texture(enemyTexShader, zombieTex);
-	draw_zombie_textured(enemyTexShader, glm::vec3(5.0f, 0.0f, 108.0f));
-
-	bind_texture(enemyTexShader, steveTex);
-	draw_zombie_textured(enemyTexShader, glm::vec3(-5.0f, 0.0f, 108.0f));
-	
-	bind_texture(enemyTexShader, rakkoTex);
-	draw_zombie_textured(enemyTexShader, glm::vec3(10.0f, 0.0f, 108.0f));
-
-	bind_texture(enemyTexShader, endermanTex);
-	draw_enderman_textured(enemyTexShader, glm::vec3(-15.0f, 0.0f, 108.0f));
-
-	bind_texture(enemyTexShader, criperTex);
-	draw_criper_textured(enemyTexShader, glm::vec3(-20.0f, 0.0f, 108.0f));
+	draw_monsters(enemyTexShader);  //--- 몬스터 위치는 init_monsters()에서
 
 	//총
 	floorShader->use();  //--- 다시 floorShader로 전환
 	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽/좀비보다 앞에 보이게, 깊이버퍼를 지우고 그림)
+	draw_crosshair(floorShader, width, height);  //--- 화면 가운데 십자 조준선 (총보다도 위에)
 
 
 
@@ -212,10 +253,12 @@ int main(int argc, char** argv)
 	init_zombie_texture("Resources/rakko_skin.png", rakkoTex);
 	init_enderman_texture("Resources/enderman_simple.png", endermanTex);
 	init_criper_texture("Resources/criper.png", criperTex);
+	init_monsters();  //--- 텍스처를 다 읽은 뒤에 몬스터 목록 만들기
 	
 
 	//--- 카메라: 원점의 장애물에서 z+10 떨어진 곳에서 -z 방향(장애물 쪽)을 바라보며 시작
 	camera = new Camera(glm::vec3(0.0f, PLAYER_EYE_HEIGHT, 115.0f), -90.0f);
+	camera->isBlocked = player_is_blocked;  //--- 충돌 켜기 (벽, 몬스터를 뚫고 지나가지 못함)
 
 	glfwSetKeyCallback(window, key_callback);
 	glfwSetCursorPosCallback(window, cursor_callback);

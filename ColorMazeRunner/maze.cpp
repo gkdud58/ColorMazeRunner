@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <vector>
 
 #include <GL/glew.h>
 #include <gl/glm/glm.hpp>
@@ -82,6 +83,7 @@ namespace {
 }
 void dfs();
 void apply_manual_walls();
+void build_walls();
 void init_maze() {
 	Vertex* vertices; size_t objVertexCount;
 	Face* faces; size_t faceCount;
@@ -136,6 +138,7 @@ void init_maze() {
 
 	dfs();
 	apply_manual_walls();
+	build_walls();  // 미로가 정해진 뒤 벽 목록(그리기+충돌용) 만들기
 }
 
 
@@ -275,7 +278,80 @@ void apply_manual_walls() {
 
 
 
-// ========================= 미로 그리는 용도 / 벽 추가 여기서 =========================
+// ========================= 벽 목록 / 벽 추가 여기서 =========================
+// 벽은 전부 상자 하나(가운데 위치 + 크기)로 표현한다.
+// 그리기(draw_maze)와 충돌 검사(maze_is_blocked)가 이 목록 하나를 같이 쓰므로
+// 여기서 벽을 추가/수정하면 화면과 충돌이 항상 똑같이 맞는다.
+
+struct WallBox {
+	glm::vec3 center;
+	glm::vec3 size;
+};
+
+std::vector<WallBox> walls;
+
+const float WALL_HEIGHT = 20.0f;
+
+void add_wall(float x, float z, float sizeX, float sizeZ) {
+	walls.push_back({ glm::vec3(x, 0.0f, z), glm::vec3(sizeX, WALL_HEIGHT, sizeZ) });
+}
+
+void build_walls() {
+	walls.clear();
+
+	// 오른쪽 벽
+	add_wall(MAZE_SIZE / 2, 0.0f, WALL_THICK, MAZE_SIZE);
+	// 왼쪽벽
+	add_wall(-MAZE_SIZE / 2, 0.0f, WALL_THICK, MAZE_SIZE);
+	// 출구(왼뒷벽)
+	add_wall(-30, -(MAZE_SIZE / 2), 140, WALL_THICK);
+	// 출구(오뒷벽)
+	add_wall(75, -(MAZE_SIZE / 2), 50, WALL_THICK);
+	// 입구(왼앞벽)
+	add_wall(-50, MAZE_SIZE / 2, 100, WALL_THICK);
+	// 입구(오앞벽)
+	add_wall(55, MAZE_SIZE / 2, 90, WALL_THICK);
+
+	// 미로 내부 벽 (각 칸의 동쪽/남쪽 벽만 만든다. 북쪽/서쪽은 옆 칸의 동쪽/남쪽 벽이거나 바깥 벽)
+	for (int row = 0; row < GRID_N; row++) {
+		for (int col = 0; col < GRID_N; col++) {
+			float cx = cell_center_x(col);
+			float cz = cell_center_z(row);
+
+			if (grid[row][col].wall[East])
+				add_wall(cx + WAY_WIDE / 2.0f, cz, WALL_THICK, WAY_WIDE);
+
+			if (grid[row][col].wall[South])
+				add_wall(cx, cz + WAY_WIDE / 2.0f, WAY_WIDE, WALL_THICK);
+		}
+	}
+}
+
+
+// ========================= 충돌 검사 =========================
+// 플레이어를 위에서 본 원(반지름 PLAYER_RADIUS)으로 보고, 벽 상자와 겹치는지 xz 평면에서 검사한다.
+
+const float PLAYER_RADIUS = 0.5f;  // 클수록 벽에서 멀리 멈춤
+
+bool maze_is_blocked(const glm::vec3& pos) {
+	for (const WallBox& w : walls) {
+		float halfX = w.size.x * 0.5f;
+		float halfZ = w.size.z * 0.5f;
+
+		// 상자 안에서 플레이어와 가장 가까운 점
+		float nearX = glm::clamp(pos.x, w.center.x - halfX, w.center.x + halfX);
+		float nearZ = glm::clamp(pos.z, w.center.z - halfZ, w.center.z + halfZ);
+
+		float dx = pos.x - nearX;
+		float dz = pos.z - nearZ;
+		if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS)
+			return true;
+	}
+	return false;
+}
+
+
+// ========================= 미로 그리는 용도 =========================
 
 void draw_maze(Shader* shader) {
 	glBindVertexArray(vao);
@@ -287,77 +363,11 @@ void draw_maze(Shader* shader) {
 	shader->setVec3("topColor", FLOOR_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
-	// 오른쪽 벽
-	glm::mat4 wall1 = glm::translate(glm::mat4(1.0f), glm::vec3(MAZE_SIZE/2, 0.0f, 0.0f))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(WALL_THICK, 20.0f, MAZE_SIZE));
-	shader->setMat4("model", wall1);
 	shader->setVec3("objectColor", WALL_COLOR);
 	shader->setVec3("topColor", WALL_TOP_COLOR);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-
-	// 왼쪽벽
-	glm::mat4 wall2 = glm::translate(glm::mat4(1.0f), glm::vec3(-MAZE_SIZE/2, 0.0f, 0.0f))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(WALL_THICK, 20.0f, MAZE_SIZE));
-	shader->setMat4("model", wall2);
-	shader->setVec3("objectColor", WALL_COLOR);
-	shader->setVec3("topColor", WALL_TOP_COLOR);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-
-	// 출구(왼뒷벽)
-	glm::mat4 wall3_1 = glm::translate(glm::mat4(1.0f), glm::vec3(-30, 0.0f, -(MAZE_SIZE/2)))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(140, 20.0f, WALL_THICK));
-	shader->setMat4("model", wall3_1);
-	shader->setVec3("objectColor", WALL_COLOR);
-	shader->setVec3("topColor", WALL_TOP_COLOR);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-	// 출구(오뒷벽)
-	glm::mat4 wall3_2 = glm::translate(glm::mat4(1.0f), glm::vec3(75, 0.0f, -(MAZE_SIZE / 2)))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(50, 20.0f, WALL_THICK));
-	shader->setMat4("model", wall3_2);
-	shader->setVec3("objectColor", WALL_COLOR);
-	shader->setVec3("topColor", WALL_TOP_COLOR);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-
-	// 입구(왼앞벽)
-	glm::mat4 wall4_1 = glm::translate(glm::mat4(1.0f), glm::vec3(-50, 0.0f, MAZE_SIZE/2))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(100, 20.0f, WALL_THICK));
-	shader->setMat4("model", wall4_1);
-	shader->setVec3("objectColor", WALL_COLOR);
-	shader->setVec3("topColor", WALL_TOP_COLOR);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-
-	// 입구(오앞벽)
-	glm::mat4 wall4_2 = glm::translate(glm::mat4(1.0f), glm::vec3(55, 0.0f, MAZE_SIZE/2))
-		* glm::scale(glm::mat4(1.0f), glm::vec3(90, 20.0f, WALL_THICK));
-	shader->setMat4("model", wall4_2);
-	shader->setVec3("objectColor", WALL_COLOR);
-	shader->setVec3("topColor", WALL_TOP_COLOR);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-
-	// 미로 내부 벽
-	for (int row = 0; row < GRID_N; row++) {
-		for (int col = 0; col < GRID_N; col++) {
-			float cx = cell_center_x(col);
-			float cz = cell_center_z(row);
-
-			if (grid[row][col].wall[East]) {
-				glm::mat4 wallE = glm::translate(glm::mat4(1.0f), glm::vec3(cx + WAY_WIDE / 2.0f, 0.0f, cz))
-					* glm::scale(glm::mat4(1.0f), glm::vec3(WALL_THICK, 20.0f, WAY_WIDE));
-				shader->setMat4("model", wallE);
-				shader->setVec3("objectColor", WALL_COLOR);
-				shader->setVec3("topColor", WALL_TOP_COLOR);
-				glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-			}
-
-			if (grid[row][col].wall[South]) {
-				glm::mat4 wallS = glm::translate(glm::mat4(1.0f), glm::vec3(cx, 0.0f, cz + WAY_WIDE / 2.0f))
-					* glm::scale(glm::mat4(1.0f), glm::vec3(WAY_WIDE, 20.0f, WALL_THICK));
-				shader->setMat4("model", wallS);
-				shader->setVec3("objectColor", WALL_COLOR);
-				shader->setVec3("topColor", WALL_TOP_COLOR);
-				glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-			}
-		}
+	for (const WallBox& w : walls) {
+		glm::mat4 model = glm::translate(glm::mat4(1.0f), w.center) * glm::scale(glm::mat4(1.0f), w.size);
+		shader->setMat4("model", model);
+		glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 	}
 }
-

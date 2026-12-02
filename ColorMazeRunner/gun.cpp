@@ -121,6 +121,7 @@ namespace {
 	const glm::vec3 CLAMP_COLOR = glm::vec3(0.55f, 0.45f, 0.20f);  //--- 총열 고정판 (황동색)
 	const glm::vec3 SCOPE_COLOR = glm::vec3(0.08f, 0.08f, 0.09f);  //--- 스코프
 	const glm::vec3 RETICLE_COLOR = glm::vec3(0.9f, 0.1f, 0.1f);   //--- 조준선 (빨강)
+	const bool SHOW_SCOPE_RETICLE = false;  //--- 스코프 안 빨간 십자선 표시 여부
 
 	//--- 몸통 (가운데가 원점)
 	const glm::vec3 BODY_SIZE = glm::vec3(0.09f, 0.12f, 0.26f);   //--- z = -0.13 ~ 0.13
@@ -255,6 +256,11 @@ void draw_gun(Shader* shader, const Camera* camera)
 	drawPart(shader, rearBellMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, SCOPE_LENGTH * 0.5f + REAR_BELL_LENGTH * 0.5f),
 		glm::vec3(SCOPE_RADIUS, SCOPE_RADIUS, REAR_BELL_LENGTH)), SCOPE_COLOR);
 
+	//--- 스코프 안 빨간 십자선: 지금은 화면 십자 조준선(draw_crosshair)을 스코프 조준 중에도 같이 쓰므로 끔
+	//--- 다시 보고 싶으면 SHOW_SCOPE_RETICLE을 true로
+	if (!SHOW_SCOPE_RETICLE)
+		return;
+
 	//--- 조준선(십자): 스코프 앞쪽 안에 얇은 막대 두 개. 조명 영향 없이 항상 선명한 색
 	shader->setInt("unlit", 1);
 	float reticleZ = -SCOPE_LENGTH * 0.5f + 0.005f;
@@ -262,5 +268,47 @@ void draw_gun(Shader* shader, const Camera* camera)
 	float reticleThick = 0.0012f;
 	drawPart(shader, boxMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, reticleZ), glm::vec3(reticleLen, reticleThick, 0.001f)), RETICLE_COLOR);
 	drawPart(shader, boxMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, reticleZ), glm::vec3(reticleThick, reticleLen, 0.001f)), RETICLE_COLOR);
+	shader->setInt("unlit", 0);
+}
+
+
+//====================== 화면 십자 조준선 ======================
+//--- 화면 픽셀 좌표(왼쪽 아래 0,0)로 그린다. 가운데는 비워 두고 상하좌우 막대 4개.
+//--- 흰 막대 뒤에 검은 테두리를 깔아서 흰 벽/하늘 어디서든 잘 보이게 한다.
+
+namespace {
+	const float CROSS_GAP = 6.0f;        //--- 가운데 빈 공간 (픽셀)
+	const float CROSS_LENGTH = 16.0f;    //--- 막대 길이
+	const float CROSS_THICK = 3.0f;      //--- 막대 두께
+	const float CROSS_OUTLINE = 1.0f;    //--- 검은 테두리 두께
+	const glm::vec3 CROSS_COLOR = glm::vec3(1.0f, 1.0f, 1.0f);
+	const glm::vec3 CROSS_OUTLINE_COLOR = glm::vec3(0.0f, 0.0f, 0.0f);
+}
+
+void draw_crosshair(Shader* shader, int screenW, int screenH)
+{
+	//--- 평소와 스코프 조준 중 모두 표시 (스코프 중심축이 화면 가운데와 일직선이라 그대로 맞음)
+	//--- 2D로 그리기: 카메라 없이 화면 픽셀 좌표 그대로
+	shader->setMat4("view", glm::mat4(1.0f));
+	shader->setMat4("projection", glm::ortho(0.0f, (float)screenW, 0.0f, (float)screenH, -1.0f, 1.0f));
+	shader->setInt("unlit", 1);
+	glDisable(GL_DEPTH_TEST);
+
+	glm::vec2 c(screenW * 0.5f, screenH * 0.5f);
+	float mid = CROSS_GAP + CROSS_LENGTH * 0.5f;  //--- 가운데에서 막대 중심까지
+	const glm::vec2 dirs[4] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+
+	for (int pass = 0; pass < 2; pass++) {  //--- 0: 검은 테두리(조금 크게), 1: 흰 막대
+		float grow = (pass == 0) ? CROSS_OUTLINE * 2.0f : 0.0f;
+		glm::vec3 color = (pass == 0) ? CROSS_OUTLINE_COLOR : CROSS_COLOR;
+		for (const glm::vec2& d : dirs) {
+			glm::vec2 center = c + d * mid;
+			glm::vec2 size = (d.x != 0.0f) ? glm::vec2(CROSS_LENGTH, CROSS_THICK) : glm::vec2(CROSS_THICK, CROSS_LENGTH);
+			size += glm::vec2(grow);
+			drawPart(shader, boxMesh, TS(glm::vec3(center, 0.0f), glm::vec3(size, 1.0f)), color);
+		}
+	}
+
+	glEnable(GL_DEPTH_TEST);
 	shader->setInt("unlit", 0);
 }
