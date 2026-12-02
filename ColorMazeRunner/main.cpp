@@ -9,6 +9,7 @@
 #include "Shader.h"
 #include "Camera.h"
 #include "gun.h"
+#include "palette.h"
 
 //--- 사용자 정의 함수
 void init_maze();
@@ -145,6 +146,7 @@ GLvoid drawScene() {
 	floorShader->use();  //--- 다시 floorShader로 전환
 	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽/좀비보다 앞에 보이게, 깊이버퍼를 지우고 그림)
 	draw_crosshair(floorShader, width, height);  //--- 화면 가운데 십자 조준선 (총보다도 위에)
+	draw_palette(floorShader, width, height);    //--- F: 원형 물감 팔레트 (닫혀 있으면 조준선 가운데 색 점)
 
 
 
@@ -176,6 +178,11 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 	// ESC: 프로그램 종료
 	if (key == GLFW_KEY_ESCAPE)
 		glfwSetWindowShouldClose(window, GLFW_TRUE);
+}
+
+//--- 마우스 휠: F를 누르고 있을 때 팔레트 색 바꾸기
+void scroll_callback(GLFWwindow* window, double xoffset, double yoffset) {
+	palette_on_scroll(yoffset);
 }
 
 void cursor_callback(GLFWwindow* window, double xpos, double ypos) {
@@ -245,6 +252,7 @@ int main(int argc, char** argv)
 	init_maze();
 	init_item();
 	init_gun();
+	init_palette();
 
 	// 몬스터
 	init_enemy();
@@ -262,6 +270,7 @@ int main(int argc, char** argv)
 
 	glfwSetKeyCallback(window, key_callback);
 	glfwSetCursorPosCallback(window, cursor_callback);
+	glfwSetScrollCallback(window, scroll_callback);
 
 	//--- 커서를 숨기고 창 안에 가둔다 (FPS 방식: 마우스를 계속 움직여도 화면 끝에 막히지 않음)
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
@@ -278,6 +287,7 @@ int main(int argc, char** argv)
 
 		camera->processKeyboard(window, dt);
 		update_gun(window, camera, dt);  //--- 좌클릭: 총열 회전 / 우클릭: 스코프 조준
+		update_palette(window, dt);      //--- F 누르고 있으면 팔레트 열림
 
 		drawScene();
 		glfwSwapBuffers(window);

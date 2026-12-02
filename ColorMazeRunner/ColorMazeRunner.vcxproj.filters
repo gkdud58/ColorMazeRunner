@@ -41,6 +41,9 @@
     <ClCompile Include="gun.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="palette.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="main.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -59,6 +62,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="camera.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="palette.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="gun.h">
