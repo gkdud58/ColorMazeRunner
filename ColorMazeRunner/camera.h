@@ -18,6 +18,12 @@ public:
 	bool isSprinting;        //--- 지금 달리는 중인지 (총 흔들기, 스태미나 등에서 참고용)
 	float mouseSensitivity;  //--- 마우스 1픽셀당 회전 각도(도)
 
+	// 헤드밥
+	float bobPhase;
+	float bobBlend;
+	float bobVerticalAmount;
+	float bobHorizontalAmount;
+
 	//--- 충돌 검사 함수 (2단계에서 연결). 그 위치로 가면 안 되면 true를 돌려준다.
 	//--- nullptr이면 충돌 검사 없이 자유롭게 이동
 	bool (*isBlocked)(const glm::vec3& pos);

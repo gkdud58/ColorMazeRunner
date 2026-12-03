@@ -13,7 +13,11 @@ namespace {
 Camera::Camera(const glm::vec3& startPos, float startYaw)
 	: position(startPos), yaw(startYaw), pitch(0.0f), fov(75.0f),
 	moveSpeed(5.0f), sprintMultiplier(1.8f), isSprinting(false),
-	mouseSensitivity(0.1f), isBlocked(nullptr)
+	mouseSensitivity(0.1f), 
+	// 헤드밥
+	bobPhase(0.0f), bobBlend(0.0f), bobVerticalAmount(0.15f), bobHorizontalAmount(0.08f), 
+	
+	isBlocked(nullptr)
 {}
 
 //--- 구면 좌표 -> 방향 벡터
@@ -42,7 +46,12 @@ glm::vec3 Camera::right() const
 
 glm::mat4 Camera::viewMatrix() const
 {
-	return glm::lookAt(position, position + front(), WORLD_UP);
+	// 헤드밥
+	glm::vec3 eye = position;
+	eye.y += sin(bobPhase*2) * bobVerticalAmount * bobBlend;
+	eye += right() * sin(bobPhase) * bobHorizontalAmount * bobBlend;
+
+	return glm::lookAt(eye, eye + front(), WORLD_UP);
 }
 
 glm::mat4 Camera::projectionMatrix(float aspect) const
@@ -71,17 +80,36 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) dir -= right();
 
 
-	if (glm::length(dir) < 0.0001f) {
+	// 헤드밥
+	bool moving = glm::length(dir) > 0.0001f;
+	if (!moving) {
 		isSprinting = false;
+
+		if (bobBlend > 0.1f) {
+			bobBlend -= 0.1f;
+		}
+		else {
+			bobBlend = 0.0f;
+		}
+
 		return;
 	}
+
+
 
 	//--- Shift(왼쪽/오른쪽 둘 다)를 누르고 움직이면 달리기
 	bool shift = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
 		|| glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
 	isSprinting = shift;
 
-	float speed = moveSpeed * (isSprinting ? sprintMultiplier : 1.0f);
+	float speed;
+	if (isSprinting) {
+		speed = moveSpeed * sprintMultiplier;
+	}
+	else {
+		speed = moveSpeed;
+	}
+
 	glm::vec3 delta = glm::normalize(dir) * speed * dt;
 
 	glm::vec3 next = position;
@@ -97,5 +125,13 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 
 
 
+	// 헤드밥
+	bobPhase += dt * speed * 0.6;
 
+	if (bobBlend < 1.0f) {
+		bobBlend += 0.1f;
+	}
+	else {
+		bobBlend = 1.0f;
+	}
 }

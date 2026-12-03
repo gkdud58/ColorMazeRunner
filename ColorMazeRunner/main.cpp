@@ -40,7 +40,7 @@ GLint width, height;
 Shader* floorShader = nullptr;
 
 // 카메라 (1인칭 플레이어 시점)
-const float PLAYER_EYE_HEIGHT = 1.0f;  // 바닥(y=0)에서 눈까지 높이
+const float PLAYER_EYE_HEIGHT = 5.0f;  // 바닥(y=0)에서 눈까지 높이
 Camera* camera = nullptr;
 
 // 마우스: 이전 프레임 커서 위치 (이동량 계산용)
