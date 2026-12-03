@@ -31,6 +31,10 @@ public:
 	float jumpSpeed;         //--- 점프 순간 위로 튀는 속도
 	float gravity;           //--- 아래로 당기는 힘 (클수록 빨리 떨어짐)
 
+	// 관리자 모드 (M): 날아다니기 + 빠른 이동 + 벽 통과
+	bool adminMode;
+	float adminSpeed;        //--- 관리자 모드 이동 속도 (Shift 누르면 2배)
+
 	//--- 충돌 검사 함수 (2단계에서 연결). 그 위치로 가면 안 되면 true를 돌려준다.
 	//--- nullptr이면 충돌 검사 없이 자유롭게 이동
 	bool (*isBlocked)(const glm::vec3& pos);
@@ -47,4 +51,6 @@ public:
 	void processMouse(float dx, float dy);              //--- 마우스 이동량으로 시점 회전
 	void processKeyboard(GLFWwindow* window, float dt);  //--- WASD 이동, Shift 달리기, Space 점프
 	void processJump(GLFWwindow* window, float dt);      //--- Space 점프 + 중력 (processKeyboard 안에서 호출됨)
+	void processFly(GLFWwindow* window, float dt);       //--- 관리자 모드 비행 (processKeyboard 안에서 호출됨)
+	void toggleAdminMode();                              //--- M 키: 관리자 모드 켜기/끄기
 };

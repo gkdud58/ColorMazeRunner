@@ -1,6 +1,7 @@
 #include "Camera.h"
 
 #include <cmath>
+#include <cstdio>
 #include <GL/glew.h>
 #include <GL/glfw3.h>
 #include <gl/glm/gtc/matrix_transform.hpp>
@@ -18,6 +19,8 @@ Camera::Camera(const glm::vec3& startPos, float startYaw)
 	bobPhase(0.0f), bobBlend(0.0f), bobVerticalAmount(0.15f), bobHorizontalAmount(0.08f),
 	// 점프: 최고 높이 = jumpSpeed^2 / (2*gravity) = 10*10/(2*20) = 2.5, 공중에 약 1초 (눈 높이 5 기준)
 	groundHeight(startPos.y), verticalVelocity(0.0f), onGround(true), jumpSpeed(10.0f), gravity(20.0f),
+	// 관리자 모드
+	adminMode(false), adminSpeed(30.0f),
 
 	isBlocked(nullptr)
 {}
@@ -96,8 +99,51 @@ void Camera::processJump(GLFWwindow* window, float dt)
 	}
 }
 
+void Camera::toggleAdminMode()
+{
+	adminMode = !adminMode;
+	//--- 콘솔 창에 표시 (한글은 콘솔 인코딩 때문에 깨질 수 있어 영어로)
+	printf(adminMode ? "[ADMIN MODE ON] Space: up, Ctrl: down, Shift: faster, no wall collision\n" : "[ADMIN MODE OFF]\n");
+
+	if (!adminMode) {
+		//--- 끄면 중력으로 다시 바닥에 내려온다 (공중이면 떨어지고, 바닥 아래면 바로 바닥으로)
+		verticalVelocity = 0.0f;
+		onGround = false;
+	}
+}
+
+void Camera::processFly(GLFWwindow* window, float dt)
+{
+	//--- 바라보는 방향 그대로 이동 (위를 보고 W를 누르면 위로 날아감)
+	glm::vec3 dir(0.0f);
+	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) dir += front();
+	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) dir -= front();
+	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) dir += right();
+	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) dir -= right();
+	if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS) dir += WORLD_UP;
+	if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS) dir -= WORLD_UP;
+
+	//--- 날 때는 헤드밥 없이
+	bobBlend = (bobBlend > 0.1f) ? bobBlend - 0.1f : 0.0f;
+	isSprinting = false;
+
+	if (glm::length(dir) < 0.0001f)
+		return;
+
+	bool shift = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
+		|| glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+	float speed = adminSpeed * (shift ? 2.0f : 1.0f);
+
+	position += glm::normalize(dir) * speed * dt;  //--- 충돌 검사 없음 (벽 통과)
+}
+
 void Camera::processKeyboard(GLFWwindow* window, float dt)
 {
+	if (adminMode) {
+		processFly(window, dt);
+		return;
+	}
+
 	processJump(window, dt);  //--- 점프는 걷지 않을 때도 계산해야 하므로 맨 앞에서
 
 	glm::vec3 dir(0.0f);
@@ -139,14 +185,17 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 
 	glm::vec3 delta = glm::normalize(dir) * speed * dt;
 
+	//--- 이미 벽 안에 끼어 있으면(관리자 모드를 벽 속에서 끈 경우) 빠져나갈 수 있게 충돌 검사를 건너뜀
+	bool stuck = (isBlocked != nullptr && isBlocked(position));
+
 	glm::vec3 next = position;
 	next.x += delta.x;
-	if (isBlocked == nullptr || !isBlocked(next))
+	if (isBlocked == nullptr || stuck || !isBlocked(next))
 		position.x = next.x;
 
 	next = position;
 	next.z += delta.z;
-	if (isBlocked == nullptr || !isBlocked(next))
+	if (isBlocked == nullptr || stuck || !isBlocked(next))
 		position.z = next.z;
 
 

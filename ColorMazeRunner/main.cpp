@@ -186,6 +186,10 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 	// ESC: 프로그램 종료
 	if (key == GLFW_KEY_ESCAPE)
 		glfwSetWindowShouldClose(window, GLFW_TRUE);
+
+	// M: 관리자 모드 켜기/끄기 (날아다니기, 빠른 이동, 벽 통과)
+	if (key == GLFW_KEY_M)
+		camera->toggleAdminMode();
 }
 
 //--- 마우스 휠: F를 누르고 있을 때 팔레트 색 바꾸기
