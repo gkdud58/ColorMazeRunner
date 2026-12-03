@@ -167,6 +167,8 @@ namespace {
 	{
 		shader->setMat4("model", model);
 		shader->setVec3("objectColor", color);
+		shader->setVec3("topColor", color);      //--- 셰이더가 윗면에 topColor를 쓰므로 같은 색으로 (안 하면 벽 윗면 색=검정이 묻음)
+		shader->setBool("useTexture", false);
 		glBindVertexArray(mesh.vao);
 		glDrawArrays(GL_TRIANGLES, 0, mesh.count);
 	}
@@ -202,6 +204,19 @@ void update_gun(GLFWwindow* window, Camera* camera, float dt)
 
 	camera->fov = glm::mix(HIP_FOV, ADS_FOV, aim);
 	camera->mouseSensitivity = glm::mix(HIP_SENSITIVITY, ADS_SENSITIVITY, aim);
+}
+
+float gun_spin_ratio()
+{
+	return spinSpeed / MAX_SPIN_SPEED;
+}
+
+glm::vec3 gun_muzzle_world(const Camera* camera)
+{
+	//--- draw_gun과 같은 변환으로 총구(총열 앞 끝 가운데)의 월드 좌표를 구한다
+	glm::vec3 offset = glm::mix(HIP_OFFSET, ADS_OFFSET, aim);
+	glm::mat4 gun = glm::inverse(camera->viewMatrix()) * glm::translate(glm::mat4(1.0f), offset);
+	return glm::vec3(gun * glm::vec4(0.0f, 0.0f, BARREL_START_Z - BARREL_LENGTH, 1.0f));
 }
 
 void draw_gun(Shader* shader, const Camera* camera)

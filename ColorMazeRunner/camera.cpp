@@ -7,16 +7,18 @@
 
 namespace {
 	const glm::vec3 WORLD_UP = glm::vec3(0.0f, 1.0f, 0.0f);
-	const float PITCH_LIMIT = 89.0f;  //--- 90도가 되면 front와 up이 평행해져 lookAt이 깨지므로 89로 제한
+	const float PITCH_LIMIT = 89.0f;  //--- 90도가 되면 깨지므로 89로 제한
 }
 
 Camera::Camera(const glm::vec3& startPos, float startYaw)
 	: position(startPos), yaw(startYaw), pitch(0.0f), fov(75.0f),
-	moveSpeed(5.0f), sprintMultiplier(1.8f), isSprinting(false),
+	moveSpeed(6.5f), sprintMultiplier(1.8f), isSprinting(false),  //--- 걷기 6.5, 달리기 6.5*1.8 = 11.7
 	mouseSensitivity(0.1f), 
 	// 헤드밥
-	bobPhase(0.0f), bobBlend(0.0f), bobVerticalAmount(0.15f), bobHorizontalAmount(0.08f), 
-	
+	bobPhase(0.0f), bobBlend(0.0f), bobVerticalAmount(0.15f), bobHorizontalAmount(0.08f),
+	// 점프: 최고 높이 = jumpSpeed^2 / (2*gravity) = 10*10/(2*20) = 2.5, 공중에 약 1초 (눈 높이 5 기준)
+	groundHeight(startPos.y), verticalVelocity(0.0f), onGround(true), jumpSpeed(10.0f), gravity(20.0f),
+
 	isBlocked(nullptr)
 {}
 
@@ -71,8 +73,33 @@ void Camera::processMouse(float dx, float dy)
 	yaw = fmod(yaw, 360.0f);
 }
 
+void Camera::processJump(GLFWwindow* window, float dt)
+{
+	//--- 땅에 있을 때 Space를 누르면 위로 튀어 오른다
+	if (onGround && glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS) {
+		verticalVelocity = jumpSpeed;
+		onGround = false;
+	}
+
+	if (onGround)
+		return;
+
+	//--- 공중: 중력으로 속도가 줄다가 아래로 떨어진다
+	verticalVelocity -= gravity * dt;
+	position.y += verticalVelocity * dt;
+
+	//--- 바닥에 닿으면 착지
+	if (position.y <= groundHeight) {
+		position.y = groundHeight;
+		verticalVelocity = 0.0f;
+		onGround = true;
+	}
+}
+
 void Camera::processKeyboard(GLFWwindow* window, float dt)
 {
+	processJump(window, dt);  //--- 점프는 걷지 않을 때도 계산해야 하므로 맨 앞에서
+
 	glm::vec3 dir(0.0f);
 	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) dir += flatFront();
 	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) dir -= flatFront();
@@ -125,7 +152,12 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 
 
 
-	// 헤드밥
+	// 헤드밥 (공중에서는 발걸음 흔들림 없이 서서히 멈춤)
+	if (!onGround) {
+		bobBlend = (bobBlend > 0.1f) ? bobBlend - 0.1f : 0.0f;
+		return;
+	}
+
 	bobPhase += dt * speed * 0.6;
 
 	if (bobBlend < 1.0f) {

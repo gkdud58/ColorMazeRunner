@@ -350,6 +350,18 @@ bool maze_is_blocked(const glm::vec3& pos) {
 	return false;
 }
 
+//--- 작은 공(총알 등)이 벽에 닿았는지: 3D로 검사 (벽 높이도 봄)
+bool maze_sphere_hits_wall(const glm::vec3& pos, float radius) {
+	for (const WallBox& w : walls) {
+		glm::vec3 half = w.size * 0.5f;
+		glm::vec3 nearest = glm::clamp(pos, w.center - half, w.center + half);
+		glm::vec3 d = pos - nearest;
+		if (glm::dot(d, d) < radius * radius)
+			return true;
+	}
+	return false;
+}
+
 
 // ========================= 미로 그리는 용도 =========================
 

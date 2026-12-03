@@ -24,6 +24,13 @@ public:
 	float bobVerticalAmount;
 	float bobHorizontalAmount;
 
+	// 점프 (Space)
+	float groundHeight;      //--- 바닥에 서 있을 때 눈 높이 (시작 위치의 y)
+	float verticalVelocity;  //--- 위아래 속도 (+면 올라가는 중)
+	bool onGround;           //--- 땅에 붙어 있는지 (공중에선 다시 점프 못 함)
+	float jumpSpeed;         //--- 점프 순간 위로 튀는 속도
+	float gravity;           //--- 아래로 당기는 힘 (클수록 빨리 떨어짐)
+
 	//--- 충돌 검사 함수 (2단계에서 연결). 그 위치로 가면 안 되면 true를 돌려준다.
 	//--- nullptr이면 충돌 검사 없이 자유롭게 이동
 	bool (*isBlocked)(const glm::vec3& pos);
@@ -38,5 +45,6 @@ public:
 	glm::mat4 projectionMatrix(float aspect) const;
 
 	void processMouse(float dx, float dy);              //--- 마우스 이동량으로 시점 회전
-	void processKeyboard(GLFWwindow* window, float dt);  //--- WASD 이동, Shift 달리기
+	void processKeyboard(GLFWwindow* window, float dt);  //--- WASD 이동, Shift 달리기, Space 점프
+	void processJump(GLFWwindow* window, float dt);      //--- Space 점프 + 중력 (processKeyboard 안에서 호출됨)
 };

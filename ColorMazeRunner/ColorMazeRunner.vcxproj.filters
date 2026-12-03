@@ -35,6 +35,9 @@
     </None>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="bullet.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="camera.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -61,6 +64,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="bullet.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="camera.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>

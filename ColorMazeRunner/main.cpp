@@ -10,6 +10,7 @@
 #include "Camera.h"
 #include "gun.h"
 #include "palette.h"
+#include "bullet.h"
 
 //--- 사용자 정의 함수
 void init_maze();
@@ -149,6 +150,7 @@ GLvoid drawScene() {
 
 	//********************************************************************** 총
 	floorShader->use();  //--- 다시 floorShader로 전환
+	draw_bullets(floorShader);      //--- 물감 총알 (월드 안에 있으므로 총보다 먼저, 깊이 버퍼를 지우기 전에)
 	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽/좀비보다 앞에 보이게, 깊이버퍼를 지우고 그림)
 	draw_crosshair(floorShader, width, height);  //--- 화면 가운데 십자 조준선 (총보다도 위에)
 	draw_palette(floorShader, width, height);    //--- F: 원형 물감 팔레트 (닫혀 있으면 조준선 가운데 색 점)
@@ -259,6 +261,7 @@ int main(int argc, char** argv)
 	init_item();
 	init_gun();
 	init_palette();
+	init_bullets();
 
 	// 몬스터
 	init_enemy();
@@ -294,6 +297,7 @@ int main(int argc, char** argv)
 		camera->processKeyboard(window, dt);
 		update_gun(window, camera, dt);  //--- 좌클릭: 총열 회전 / 우클릭: 스코프 조준
 		update_palette(window, dt);      //--- F 누르고 있으면 팔레트 열림
+		update_bullets(window, camera, dt);  //--- 좌클릭 누르고 있으면 물감 공 연사
 
 		drawScene();
 		glfwSwapBuffers(window);
