@@ -15,9 +15,13 @@
 void init_maze();
 void draw_maze(Shader* shader);
 bool maze_is_blocked(const glm::vec3& pos);  //--- 그 위치에 서면 벽과 겹치는지 (충돌 검사)
+
 void init_item();
-void draw_item(Shader* shader);
+void draw_item(Shader* shader); 
+void draw_player_head(Shader* shader, const glm::vec3& playerPos);
+
 void init_enemy();
+
 GLvoid drawScene();
 
 // 몬스터
@@ -132,8 +136,9 @@ GLvoid drawScene() {
 	floorShader->setInt("unlit", 0);
 
 	draw_maze(floorShader);
-	draw_item(floorShader);
 
+	// ********************************************************************** 아이쳄
+	draw_item(floorShader);
 
 	// ********************************************************************** 몬스터
 	enemyTexShader->use();
@@ -142,7 +147,7 @@ GLvoid drawScene() {
 
 	draw_monsters(enemyTexShader);  //--- 몬스터 위치는 init_monsters()에서
 
-	//총
+	//********************************************************************** 총
 	floorShader->use();  //--- 다시 floorShader로 전환
 	draw_gun(floorShader, camera);  //--- 총은 항상 맨 마지막에 (벽/좀비보다 앞에 보이게, 깊이버퍼를 지우고 그림)
 	draw_crosshair(floorShader, width, height);  //--- 화면 가운데 십자 조준선 (총보다도 위에)
@@ -167,6 +172,7 @@ GLvoid drawScene() {
 
 	draw_maze(floorShader);
 	draw_item(floorShader);
+	draw_player_head(floorShader, camera->position);
 }
 
 

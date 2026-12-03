@@ -141,3 +141,16 @@ void draw_item(Shader* shader) {
 	glBindVertexArray(vao);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 }
+
+
+const glm::vec3 PLAYER_HEAD_COLOR = glm::vec3(0.9f, 0.8f, 0.6f);   //--- 얼굴 쪽 색 (피부색 느낌)
+const glm::vec3 PLAYER_HEAD_TOP_COLOR = glm::vec3(1.0f, 0.0f, 0.0f);  //--- 윗면: 빨간색
+void draw_player_head(Shader* shader, const glm::vec3& playerPos) {
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), playerPos)
+		* glm::scale(glm::mat4(1.0f), glm::vec3(1.5f));  //--- 크기는 적당히 조절
+	shader->setMat4("model", model);
+	shader->setVec3("objectColor", PLAYER_HEAD_COLOR);
+	shader->setVec3("topColor", PLAYER_HEAD_TOP_COLOR);
+	glBindVertexArray(vao);
+	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
+}
