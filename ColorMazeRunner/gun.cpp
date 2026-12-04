@@ -1,8 +1,11 @@
 ﻿#include "gun.h"
 #include "Shader.h"
 #include "Camera.h"
+#include "stb_image.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <vector>
 #include <GL/glew.h>
 #include <GL/glfw3.h>
@@ -18,14 +21,13 @@ namespace {
 		int count = 0;
 	};
 
-	Mesh cylinderMesh;   //--- 뚜껑 있는 원통 (총열, 축, 고정판)
-	Mesh tubeMesh;       //--- 뚜껑 없는 원통 (스코프 몸통: 안이 뚫려 있어야 들여다볼 수 있음)
-	Mesh boxMesh;        //--- 상자 (몸통, 손잡이, 마운트, 조준선)
-	Mesh frontBellMesh;  //--- 스코프 대물렌즈 쪽 깔때기 (앞이 굵음)
-	Mesh rearBellMesh;   //--- 스코프 접안렌즈 쪽 깔때기 (뒤가 굵음)
+	Mesh boxMesh;        //--- 상자 (화면 십자 조준선에 사용)
 
-	const float PI = 3.14159265f;
-	const int CYLINDER_SEGMENTS = 24;  //--- 원을 몇 조각으로 나눌지 (많을수록 매끈)
+	//--- 실제 들고 있는 총: M4 + 스코프 (텍스처 입힌 obj 모델)
+	struct TexMesh { GLuint vao = 0; int count = 0; };
+	TexMesh m4Mesh;
+	TexMesh scopeMesh;
+	GLuint gunTex = 0;
 
 	//--- 위치(3) + 법선(3)을 data에 하나 추가
 	void push(std::vector<float>& data, const glm::vec3& p, const glm::vec3& n)
@@ -50,52 +52,6 @@ namespace {
 		return m;
 	}
 
-	//--- 반지름 1, 길이 1, z축 방향으로 누운 원통 (z = -0.5 ~ 0.5)
-	//--- scale(r, r, 길이)로 원하는 크기를 만든다
-	Mesh makeCylinder(bool caps)
-	{
-		std::vector<float> d;
-		for (int i = 0; i < CYLINDER_SEGMENTS; i++) {
-			float a0 = 2.0f * PI * i / CYLINDER_SEGMENTS;
-			float a1 = 2.0f * PI * (i + 1) / CYLINDER_SEGMENTS;
-			glm::vec3 n0(cos(a0), sin(a0), 0.0f);
-			glm::vec3 n1(cos(a1), sin(a1), 0.0f);
-
-			//--- 옆면 (사각형 하나 = 삼각형 두 개). 법선을 꼭짓점마다 바깥 방향으로 줘서 매끈하게 보이게
-			glm::vec3 b0 = n0 + glm::vec3(0, 0, 0.5f), b1 = n1 + glm::vec3(0, 0, 0.5f);
-			glm::vec3 f0 = n0 - glm::vec3(0, 0, 0.5f), f1 = n1 - glm::vec3(0, 0, 0.5f);
-			push(d, b0, n0); push(d, b1, n1); push(d, f1, n1);
-			push(d, b0, n0); push(d, f1, n1); push(d, f0, n0);
-
-			if (caps) {
-				//--- 앞뚜껑(-z), 뒷뚜껑(+z)
-				push(d, glm::vec3(0, 0, -0.5f), glm::vec3(0, 0, -1)); push(d, f1, glm::vec3(0, 0, -1)); push(d, f0, glm::vec3(0, 0, -1));
-				push(d, glm::vec3(0, 0, 0.5f), glm::vec3(0, 0, 1));   push(d, b0, glm::vec3(0, 0, 1));  push(d, b1, glm::vec3(0, 0, 1));
-			}
-		}
-		return upload(d);
-	}
-
-	//--- 깔때기(원뿔대): 앞(z=-0.5) 반지름 1, 뒤(z=+0.5) 반지름 backRatio, 뚜껑 없음
-	//--- 굵기가 다른 스코프 부품을 틈 없이 이어 준다
-	Mesh makeFrustum(float backRatio)
-	{
-		std::vector<float> d;
-		float slope = (1.0f - backRatio);  //--- 옆면이 기울어진 만큼 법선도 앞뒤로 기울인다
-		for (int i = 0; i < CYLINDER_SEGMENTS; i++) {
-			float a0 = 2.0f * PI * i / CYLINDER_SEGMENTS;
-			float a1 = 2.0f * PI * (i + 1) / CYLINDER_SEGMENTS;
-			glm::vec3 c0(cos(a0), sin(a0), 0.0f), c1(cos(a1), sin(a1), 0.0f);
-			glm::vec3 n0 = glm::normalize(c0 + glm::vec3(0, 0, slope));
-			glm::vec3 n1 = glm::normalize(c1 + glm::vec3(0, 0, slope));
-			glm::vec3 f0 = c0 - glm::vec3(0, 0, 0.5f), f1 = c1 - glm::vec3(0, 0, 0.5f);
-			glm::vec3 b0 = c0 * backRatio + glm::vec3(0, 0, 0.5f), b1 = c1 * backRatio + glm::vec3(0, 0, 0.5f);
-			push(d, b0, n0); push(d, b1, n1); push(d, f1, n1);
-			push(d, b0, n0); push(d, f1, n1); push(d, f0, n0);
-		}
-		return upload(d);
-	}
-
 	//--- 한 변 1, 가운데가 원점인 상자
 	Mesh makeBox()
 	{
@@ -114,42 +70,150 @@ namespace {
 		return upload(d);
 	}
 
+	//--- M4/스코프 obj를 UV까지 살려서 읽는다 (법선은 면마다 다시 계산)
+	TexMesh loadTexturedObj(const char* filename)
+	{
+		FILE* file;
+		fopen_s(&file, filename, "r");
+		if (!file) {
+			perror("Error opening file");
+			exit(EXIT_FAILURE);
+		}
+
+		char line[1024];
+		std::vector<glm::vec3> positions;
+		std::vector<glm::vec2> uvs;
+
+		struct Corner { int p, t; };
+		std::vector<std::vector<Corner>> polys;  //--- 면(삼각형~다각형)마다 코너 리스트
+
+		while (fgets(line, sizeof(line), file)) {
+			char* nl = strchr(line, '\n');
+			if (nl) *nl = '\0';
+
+			if (line[0] == 'v' && line[1] == ' ') {
+				float x, y, z;
+				sscanf_s(line + 2, "%f %f %f", &x, &y, &z);
+				positions.push_back(glm::vec3(x, y, z));
+			}
+			else if (line[0] == 'v' && line[1] == 't' && line[2] == ' ') {
+				float u, v;
+				sscanf_s(line + 3, "%f %f", &u, &v);
+				uvs.push_back(glm::vec2(u, v));
+			}
+			else if (line[0] == 'f' && line[1] == ' ') {
+				std::vector<Corner> poly;
+				char* ctx = nullptr;
+				char* tok = strtok_s(line + 2, " ", &ctx);
+				while (tok != nullptr) {
+					int p = 0, t = 0, n = 0;
+					if (sscanf_s(tok, "%d/%d/%d", &p, &t, &n) < 2)
+						sscanf_s(tok, "%d", &p);
+					Corner c;
+					c.p = p - 1;
+					c.t = t - 1;
+					poly.push_back(c);
+					tok = strtok_s(nullptr, " ", &ctx);
+				}
+				polys.push_back(poly);
+			}
+		}
+		fclose(file);
+
+		std::vector<float> d;  //--- 위치3 + 법선3 + uv2
+		for (const std::vector<Corner>& poly : polys) {
+			for (size_t i = 1; i + 1 < poly.size(); i++) {
+				Corner c[3] = { poly[0], poly[i], poly[i + 1] };
+				glm::vec3 p[3] = { positions[c[0].p], positions[c[1].p], positions[c[2].p] };
+				glm::vec3 normal = glm::normalize(glm::cross(p[1] - p[0], p[2] - p[0]));
+
+				for (int j = 0; j < 3; j++) {
+					glm::vec2 uv(0.0f, 0.0f);
+					if (c[j].t >= 0 && c[j].t < (int)uvs.size())
+						uv = uvs[c[j].t];
+					d.push_back(p[j].x); d.push_back(p[j].y); d.push_back(p[j].z);
+					d.push_back(normal.x); d.push_back(normal.y); d.push_back(normal.z);
+					d.push_back(uv.x); d.push_back(uv.y);
+				}
+			}
+		}
+
+		TexMesh mesh;
+		mesh.count = (int)(d.size() / 8);
+
+		GLuint vbo;
+		glGenVertexArrays(1, &mesh.vao);
+		glBindVertexArray(mesh.vao);
+		glGenBuffers(1, &vbo);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, d.size() * sizeof(float), d.data(), GL_STATIC_DRAW);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+		glEnableVertexAttribArray(1);
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+		glEnableVertexAttribArray(2);
+
+		return mesh;
+	}
+
+	//--- M4/스코프가 같이 쓰는 텍스처 아틀라스(obj/Textures_Guns.png) 로드
+	GLuint loadTexture(const char* filename)
+	{
+		int w, h, ch;
+		stbi_set_flip_vertically_on_load(true);
+		unsigned char* imgData = stbi_load(filename, &w, &h, &ch, 0);
+		if (!imgData) {
+			printf("텍스처 로드 실패: %s\n", filename);
+			return 0;
+		}
+		GLenum format = GL_RGB;
+		if (ch == 4)
+			format = GL_RGBA;
+
+		GLuint tex;
+		glGenTextures(1, &tex);
+		glBindTexture(GL_TEXTURE_2D, tex);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, format, GL_UNSIGNED_BYTE, imgData);
+		stbi_image_free(imgData);
+		return tex;
+	}
+
+	void drawTexPart(Shader* shader, const TexMesh& mesh, const glm::mat4& model)
+	{
+		shader->setMat4("model", model);
+		glBindVertexArray(mesh.vao);
+		glDrawArrays(GL_TRIANGLES, 0, mesh.count);
+	}
+
 	//====================== 총 모양 / 크기 조절은 여기서 ======================
 
-	const glm::vec3 BODY_COLOR = glm::vec3(0.25f, 0.27f, 0.30f);   //--- 몸통
-	const glm::vec3 BARREL_COLOR = glm::vec3(0.12f, 0.12f, 0.13f); //--- 총열
-	const glm::vec3 CLAMP_COLOR = glm::vec3(0.55f, 0.45f, 0.20f);  //--- 총열 고정판 (황동색)
-	const glm::vec3 SCOPE_COLOR = glm::vec3(0.08f, 0.08f, 0.09f);  //--- 스코프
-	const glm::vec3 RETICLE_COLOR = glm::vec3(0.9f, 0.1f, 0.1f);   //--- 조준선 (빨강)
-	const bool SHOW_SCOPE_RETICLE = false;  //--- 스코프 안 빨간 십자선 표시 여부
-
-	//--- 몸통 (가운데가 원점)
+	//--- 몸통 (가운데가 원점). 총구 위치 계산에 쓰임
 	const glm::vec3 BODY_SIZE = glm::vec3(0.09f, 0.12f, 0.26f);   //--- z = -0.13 ~ 0.13
-	const float BODY_TOP = BODY_SIZE.y * 0.5f;
-
-	//--- 개틀링 총열
-	const int BARREL_COUNT = 6;          //--- 총열 개수
-	const float BARREL_RADIUS = 0.014f;  //--- 총열 하나의 반지름
-	const float BARREL_RING = 0.038f;    //--- 중심축에서 각 총열까지 거리 (동그랗게 배치되는 원의 반지름)
 	const float BARREL_LENGTH = 0.55f;
 	const float BARREL_START_Z = -BODY_SIZE.z * 0.5f; //--- 몸통 앞면에서 시작
-	const float BARREL_CENTER_Z = BARREL_START_Z - BARREL_LENGTH * 0.5f;
-
-	//--- 스코프 (몸통 위에 마운트 2개로 붙임)
-	const float SCOPE_Y = 0.112f;          //--- 스코프 중심축 높이
-	const float SCOPE_RADIUS = 0.02f;
-	const float SCOPE_LENGTH = 0.14f;      //--- 가운데 몸통: z = -0.07 ~ 0.07
-	const float FRONT_BELL_RADIUS = 0.028f, FRONT_BELL_LENGTH = 0.05f;  //--- 대물렌즈 쪽
-	const float REAR_BELL_RADIUS = 0.025f, REAR_BELL_LENGTH = 0.03f;    //--- 접안렌즈 쪽
-	const float SCOPE_REAR_Z = SCOPE_LENGTH * 0.5f + REAR_BELL_LENGTH;  //--- 눈 대는 쪽 끝
 
 	//--- 총이 화면에서 놓이는 위치 (카메라 기준)
-	const glm::vec3 HIP_OFFSET = glm::vec3(0.24f, -0.22f, -0.55f);  //--- 평소: 오른쪽 아래
-	//--- 조준: 스코프 중심축이 눈과 일직선, 접안렌즈가 눈 앞 0.11
-	const glm::vec3 ADS_OFFSET = glm::vec3(0.0f, -SCOPE_Y, -0.11f - SCOPE_REAR_Z);
+	const glm::vec3 HIP_OFFSET = glm::vec3(0.24f, -0.25f, -0.55f);  //--- 평소: 오른쪽 아래
+
+	//--- M4 본체 크기, 스코프 크기/부착 위치 (총 로컬 좌표 기준, 실제로 보면서 조절할 값)
+	const float M4_SCALE = 0.12f;
+	const float SCOPE_SCALE = 0.06f;
+	const glm::vec3 SCOPE_OFFSET = glm::vec3(0.0f, 0.12f, 0.15f);
+
+	//--- 조준: 눈을 스코프 접안렌즈(모델 안에서 z가 큰 쪽 끝) 바로 앞까지 붙임
+	//--- 스코프 모델 자체의 반쪽 길이만큼도 더 떨어져야 접안렌즈 위치와 맞는다 (obj/gun_TAN_LR_Scope_01.obj 기준 z~3.45)
+	const float SCOPE_OCULAR_LOCAL_Z = 3.45f;
+	const float ADS_EYE_DISTANCE = 0.03f;  //--- 눈~렌즈 거리. 줄일수록 렌즈 구멍이 화면에서 더 크게 보임
+	const glm::vec3 ADS_OFFSET = glm::vec3(-SCOPE_OFFSET.x, -SCOPE_OFFSET.y,
+		-ADS_EYE_DISTANCE - SCOPE_OFFSET.z - SCOPE_OCULAR_LOCAL_Z * SCOPE_SCALE);
 
 	const float HIP_FOV = 75.0f;
-	const float ADS_FOV = 25.0f;            //--- 조준 시 시야각 (작을수록 많이 확대)
+	const float ADS_FOV = 40.0f;            //--- 조준 시 시야각 (작을수록 많이 확대)
 	const float HIP_SENSITIVITY = 0.1f;
 	const float ADS_SENSITIVITY = 0.035f;   //--- 확대했을 때 마우스가 너무 휙휙 돌지 않게
 	const float AIM_SPEED = 8.0f;           //--- 조준 전환 속도 (클수록 빠름)
@@ -159,9 +223,10 @@ namespace {
 	const float SPIN_DECEL = 900.0f;        //--- 손 떼면 천천히 멈춤
 
 	//====================== 상태 ======================
-	float spinAngle = 0.0f;  //--- 현재 총열 회전 각도
 	float spinSpeed = 0.0f;
 	float aim = 0.0f;        //--- 0: 평소, 1: 완전히 조준
+	bool scoped = false;     //--- 우클릭으로 켜고 끄는 스코프 모드 (누르고 있는 게 아니라 토글)
+	bool rightWasDown = false;
 
 	void drawPart(Shader* shader, const Mesh& mesh, const glm::mat4& model, const glm::vec3& color)
 	{
@@ -182,24 +247,30 @@ namespace {
 
 void init_gun()
 {
-	cylinderMesh = makeCylinder(true);
-	tubeMesh = makeCylinder(false);
 	boxMesh = makeBox();
-	frontBellMesh = makeFrustum(SCOPE_RADIUS / FRONT_BELL_RADIUS);  //--- 앞 굵고 뒤는 스코프 몸통 굵기
-	rearBellMesh = makeFrustum(REAR_BELL_RADIUS / SCOPE_RADIUS);    //--- 앞은 스코프 몸통 굵기, 뒤가 굵음
+
+	gunTex = loadTexture("obj/Textures_Guns.png");
+	m4Mesh = loadTexturedObj("obj/gun_M4_8.obj");
+	scopeMesh = loadTexturedObj("obj/gun_TAN_LR_Scope_01.obj");
 }
 
 void update_gun(GLFWwindow* window, Camera* camera, float dt)
 {
 	bool firing = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-	bool aiming = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
 	//--- 총열 회전: 누르면 점점 빨라지고, 떼면 천천히 멈춘다
 	if (firing) spinSpeed = fmin(spinSpeed + SPIN_ACCEL * dt, MAX_SPIN_SPEED);
 	else        spinSpeed = fmax(spinSpeed - SPIN_DECEL * dt, 0.0f);
-	spinAngle = fmod(spinAngle + spinSpeed * dt, 360.0f);
+
+
+	bool rightDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+	if (rightDown && !rightWasDown)
+		scoped = !scoped;
+	rightWasDown = rightDown;
 
 	//--- 조준 값을 0 <-> 1 사이로 부드럽게 이동
-	float target = aiming ? 1.0f : 0.0f;
+	float target = 0.0f;
+	if (scoped)
+		target = 1.0f;
 	aim += (target - aim) * fmin(AIM_SPEED * dt, 1.0f);
 
 	camera->fov = glm::mix(HIP_FOV, ADS_FOV, aim);
@@ -228,62 +299,18 @@ void draw_gun(Shader* shader, const Camera* camera)
 	glm::vec3 offset = glm::mix(HIP_OFFSET, ADS_OFFSET, aim);
 	glm::mat4 gun = glm::inverse(camera->viewMatrix()) * glm::translate(glm::mat4(1.0f), offset);
 
-	//--- 몸통
-	drawPart(shader, boxMesh, gun * TS(glm::vec3(0.0f, 0.0f, 0.0f), BODY_SIZE), BODY_COLOR);
+	//--- M4 + 스코프 (텍스처 입힌 obj 모델)
+	shader->setBool("useTexture", true);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, gunTex);
+	shader->setInt("outTexture", 0);
 
-	//--- 손잡이 (아래로, 살짝 뒤로 기울임)
-	glm::mat4 grip = gun * glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -0.10f, 0.08f))
-		* glm::rotate(glm::mat4(1.0f), glm::radians(-15.0f), glm::vec3(1, 0, 0));
-	drawPart(shader, boxMesh, grip * glm::scale(glm::mat4(1.0f), glm::vec3(0.04f, 0.12f, 0.05f)), BODY_COLOR);
+	drawTexPart(shader, m4Mesh, gun * glm::scale(glm::mat4(1.0f), glm::vec3(M4_SCALE)));
 
-	//--- 모터 하우징 (몸통과 총열 사이의 굵은 원통)
-	drawPart(shader, cylinderMesh, gun * TS(glm::vec3(0.0f, 0.0f, BARREL_START_Z - 0.02f), glm::vec3(0.064f, 0.064f, 0.05f)), BODY_COLOR);
+	glm::mat4 scopeModel = gun * glm::translate(glm::mat4(1.0f), SCOPE_OFFSET) * glm::scale(glm::mat4(1.0f), glm::vec3(SCOPE_SCALE));
+	drawTexPart(shader, scopeMesh, scopeModel);
 
-	//--- 회전하는 총열 묶음: 이 행렬 하나만 z축으로 돌리면 총열, 축, 고정판이 같이 돈다
-	glm::mat4 spin = gun * glm::rotate(glm::mat4(1.0f), glm::radians(spinAngle), glm::vec3(0, 0, 1));
-
-	//--- 중심축
-	drawPart(shader, cylinderMesh, spin * TS(glm::vec3(0.0f, 0.0f, BARREL_CENTER_Z), glm::vec3(0.012f, 0.012f, BARREL_LENGTH)), BARREL_COLOR);
-
-	//--- 총열 6개를 원 위에 같은 간격으로 배치
-	for (int i = 0; i < BARREL_COUNT; i++) {
-		float a = 2.0f * PI * i / BARREL_COUNT;
-		glm::vec3 pos(cos(a) * BARREL_RING, sin(a) * BARREL_RING, BARREL_CENTER_Z);
-		drawPart(shader, cylinderMesh, spin * TS(pos, glm::vec3(BARREL_RADIUS, BARREL_RADIUS, BARREL_LENGTH)), BARREL_COLOR);
-	}
-
-	//--- 총열을 묶어주는 고정판 2개 (중간, 총구 쪽)
-	float clampR = BARREL_RING + BARREL_RADIUS + 0.006f;
-	drawPart(shader, cylinderMesh, spin * TS(glm::vec3(0.0f, 0.0f, BARREL_START_Z - 0.12f), glm::vec3(clampR, clampR, 0.02f)), CLAMP_COLOR);
-	drawPart(shader, cylinderMesh, spin * TS(glm::vec3(0.0f, 0.0f, BARREL_START_Z - BARREL_LENGTH + 0.04f), glm::vec3(clampR, clampR, 0.025f)), CLAMP_COLOR);
-
-	//--- 스코프 마운트 2개 (몸통 윗면 y=0.06 ~ 스코프 아래)
-	//--- 스코프 안으로 뚫고 들어가면 조준할 때 안쪽에 보이므로 스코프 바닥 바로 아래까지만
-	float mountH = SCOPE_Y - SCOPE_RADIUS - BODY_TOP - 0.0001f;
-	float mountY = BODY_TOP + mountH * 0.5f;
-	drawPart(shader, boxMesh, gun * TS(glm::vec3(0.0f, mountY, -0.045f), glm::vec3(0.012f, mountH, 0.02f)), BODY_COLOR);
-	drawPart(shader, boxMesh, gun * TS(glm::vec3(0.0f, mountY, 0.045f), glm::vec3(0.012f, mountH, 0.02f)), BODY_COLOR);
-
-	//--- 스코프 몸통, 대물렌즈 쪽(앞, 더 굵게), 접안렌즈 쪽(뒤) - 모두 뚜껑 없는 원통이라 안이 뚫려 있음
-	drawPart(shader, tubeMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, 0.0f), glm::vec3(SCOPE_RADIUS, SCOPE_RADIUS, SCOPE_LENGTH)), SCOPE_COLOR);
-	drawPart(shader, frontBellMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, -SCOPE_LENGTH * 0.5f - FRONT_BELL_LENGTH * 0.5f),
-		glm::vec3(FRONT_BELL_RADIUS, FRONT_BELL_RADIUS, FRONT_BELL_LENGTH)), SCOPE_COLOR);
-	drawPart(shader, rearBellMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, SCOPE_LENGTH * 0.5f + REAR_BELL_LENGTH * 0.5f),
-		glm::vec3(SCOPE_RADIUS, SCOPE_RADIUS, REAR_BELL_LENGTH)), SCOPE_COLOR);
-
-	//--- 스코프 안 빨간 십자선: 지금은 화면 십자 조준선(draw_crosshair)을 스코프 조준 중에도 같이 쓰므로 끔
-	//--- 다시 보고 싶으면 SHOW_SCOPE_RETICLE을 true로
-	if (!SHOW_SCOPE_RETICLE)
-		return;
-
-	//--- 조준선(십자): 스코프 앞쪽 안에 얇은 막대 두 개. 조명 영향 없이 항상 선명한 색
-	shader->setInt("unlit", 1);
-	float reticleZ = -SCOPE_LENGTH * 0.5f + 0.005f;
-	float reticleLen = SCOPE_RADIUS * 2.0f;
-	float reticleThick = 0.0012f;
-	drawPart(shader, boxMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, reticleZ), glm::vec3(reticleLen, reticleThick, 0.001f)), RETICLE_COLOR);
-	drawPart(shader, boxMesh, gun * TS(glm::vec3(0.0f, SCOPE_Y, reticleZ), glm::vec3(reticleThick, reticleLen, 0.001f)), RETICLE_COLOR);
-	shader->setInt("unlit", 0);
+	shader->setBool("useTexture", false);
 }
 
 

@@ -61,7 +61,8 @@ glm::mat4 Camera::viewMatrix() const
 
 glm::mat4 Camera::projectionMatrix(float aspect) const
 {
-	return glm::perspective(glm::radians(fov), aspect, 0.1f, 200.0f);
+	//--- near를 0.1에서 0.01로 줄임: 스코프 조준 중엔 눈이 렌즈에서 0.1보다 가까이 있어서 0.1이면 렌즈가 잘려 안 보임
+	return glm::perspective(glm::radians(fov), aspect, 0.01f, 200.0f);
 }
 
 void Camera::processMouse(float dx, float dy)

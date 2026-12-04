@@ -18,8 +18,9 @@ void draw_maze(Shader* shader);
 bool maze_is_blocked(const glm::vec3& pos);  //--- 그 위치에 서면 벽과 겹치는지 (충돌 검사)
 
 void init_item();
-void draw_item(Shader* shader); 
+void draw_item(Shader* shader);
 void draw_player_head(Shader* shader, const glm::vec3& playerPos);
+void draw_textured_items(Shader* shader);
 
 void init_enemy();
 
@@ -45,7 +46,7 @@ GLint width, height;
 Shader* floorShader = nullptr;
 
 // 카메라 (1인칭 플레이어 시점)
-const float PLAYER_EYE_HEIGHT = 5.0f;  // 바닥(y=0)에서 눈까지 높이
+const float PLAYER_EYE_HEIGHT = 3.0f;  // 바닥(y=0)에서 눈까지 높이
 Camera* camera = nullptr;
 
 // 마우스: 이전 프레임 커서 위치 (이동량 계산용)
@@ -140,6 +141,7 @@ GLvoid drawScene() {
 
 	// ********************************************************************** 아이쳄
 	draw_item(floorShader);
+	draw_textured_items(floorShader);  //--- M4 + 스코프 비교용
 
 	// ********************************************************************** 몬스터
 	enemyTexShader->use();
