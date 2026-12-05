@@ -1,9 +1,11 @@
 ﻿#include "Shader.h"
 #include "stb_image.h"
+#include "sound.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 #include <vector>
 #include <GL/glew.h>
 #include <gl/glm/glm.hpp>
@@ -134,10 +136,20 @@ namespace {
 		glm::vec3 position;
 		glm::vec3 color;
 		float scale;
+		float rotationY;  //--- 세워 놓을 방향 (도 단위, Y축 기준 고정값)
+		bool isLid;       //--- true면 상자 뚜껑: 플레이어가 가까이 오면 열림
+		float openAmount; //--- 0: 닫힘, 1: 완전히 열림 (부드럽게 열리는 애니메이션용, 처음엔 0)
 	};
 
+	const float LID_OPEN_DIST = 6.0f;     //--- 이 거리 안으로 오면 뚜껑이 열림
+	const float LID_OPEN_ANGLE = -65.0f;  //--- 완전히 열렸을 때 X축 회전 각도(도)
+	const float LID_OPEN_SPEED = 4.0f;    //--- 열리고 닫히는 속도
+
 	std::vector<Item> items;
+	std::vector<bool> lidOpen;  //--- 뚜껑마다 "지금 열려 있는지" (E로 토글, 처음엔 닫힘)
 	Mesh headMesh;
+
+	const float LID_SOUND_SPLIT = 1.5f;  //--- boxsound.mp3에서 여는 소리/닫는 소리 구간 경계(초)
 
 	//====================== 텍스처 입힌 총(UV 있는 obj) ======================
 
@@ -258,21 +270,83 @@ namespace {
 }
 
 void init_item() {
-	items.push_back({ load_obj_mesh("obj/key.obj"),       glm::vec3(0.0f, 1.0f, 160.0f),  glm::vec3(1.0f, 0.85f, 0.2f), 1.0f });
-	items.push_back({ load_obj_mesh("obj/rainbow.obj"),   glm::vec3(10.0f, 1.0f, 150.0f), glm::vec3(1.0f, 1.0f, 1.0f),  1.0f });
-	items.push_back({ load_obj_mesh("obj/lantern.obj"),   glm::vec3(-10.0f, 1.0f, 150.0f), glm::vec3(0.9f, 0.7f, 0.3f), 1.0f });
-	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(0.0f, 0.5f, 140.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f });
-	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(0.0f, 0.5f, 140.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f });
+	items.push_back({ load_obj_mesh("obj/key.obj"),       glm::vec3(0.0f, 1.0f, 160.0f),  glm::vec3(1.0f, 0.85f, 0.2f), 1.0f, 0.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/rainbow.obj"),   glm::vec3(10.0f, 1.0f, 150.0f), glm::vec3(1.0f, 1.0f, 1.0f),  1.0f, 0.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/lantern.obj"),   glm::vec3(-10.0f, 1.0f, 150.0f), glm::vec3(0.9f, 0.7f, 0.3f), 1.0f, 0.0f, false, 0.0f });
+
+
+	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(0.0f, 0.5f, 140.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, 0.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(0.0f, 0.5f, 140.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, 0.0f, true, 0.0f });
+
+	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, -90.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, -90.0f, true, 0.0f });
+
+	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(-5.0f, 0.0f, 55.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, 180.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(-5.0f, 0.0f, 55.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, 180.0f, true, 0.0f });
+
+	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(-55.0f, 0.0f, -65.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, 0.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(-55.0f, 0.0f, -65.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, 0.0f, true, 0.0f });
+
+	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(85.0f, 0.0f, -45.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, -90.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(85.0f, 0.0f, -45.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, -90.0f, true, 0.0f });
+
+	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(25.0f, 0.0f, 25.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, 180.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(25.0f, 0.0f, 25.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, 180.0f, true, 0.0f });
+
 
 	headMesh = load_obj_mesh("obj/cube.obj");
 }
 
+void update_item(float dt) {
+	if (lidOpen.size() != items.size())
+		lidOpen.assign(items.size(), false);
+
+	for (size_t i = 0; i < items.size(); i++) {
+		Item& item = items[i];
+		if (!item.isLid)
+			continue;
+
+		float target = 0.0f;
+		if (lidOpen[i])
+			target = 1.0f;
+		item.openAmount += (target - item.openAmount) * fmin(LID_OPEN_SPEED * dt, 1.0f);
+	}
+}
+
+void item_interact(const glm::vec3& playerPos) {
+	if (lidOpen.size() != items.size())
+		lidOpen.assign(items.size(), false);
+
+	for (size_t i = 0; i < items.size(); i++) {
+		Item& item = items[i];
+		if (!item.isLid)
+			continue;
+		if (glm::length(playerPos - item.position) >= LID_OPEN_DIST)
+			continue;
+
+		//--- 가장 먼저 찾은, 가까운 뚜껑 하나만 토글
+		lidOpen[i] = !lidOpen[i];
+
+		//--- boxsound.mp3 앞부분(0~1.5초)은 여는 소리, 뒷부분(1.5초~끝)은 닫는 소리
+		if (lidOpen[i])
+			sound_play_range("Resources/boxsound.mp3", 0.0f, LID_SOUND_SPLIT, 0.6f);
+		else
+			sound_play_range("Resources/boxsound.mp3", LID_SOUND_SPLIT, 10.0f, 0.6f);
+		return;
+	}
+}
+
 void draw_item(Shader* shader) {
 	for (const Item& item : items) {
+		//--- Y축 방향(rotationY)으로 세운 다음, 그 기준으로 뚜껑을 X축으로 들어올림
 		glm::mat4 model = glm::translate(glm::mat4(1.0f), item.position)
+			* glm::rotate(glm::mat4(1.0f), glm::radians(item.rotationY), glm::vec3(0.0f, 1.0f, 0.0f))
+			* glm::rotate(glm::mat4(1.0f), glm::radians(item.openAmount * LID_OPEN_ANGLE), glm::vec3(1.0f, 0.0f, 0.0f))
 			* glm::scale(glm::mat4(1.0f), glm::vec3(item.scale));
 		shader->setMat4("model", model);
 		shader->setVec3("objectColor", item.color);
+		//--- topColor는 다른 곳(벽/머리)이 그리고 남긴 값이 그대로 남아있어서, 윗면도 원래 색 그대로 나오게 맞춰줌
+		shader->setVec3("topColor", item.color);
 		glBindVertexArray(item.mesh.vao);
 		glDrawArrays(GL_TRIANGLES, 0, item.mesh.vertexCount);
 	}

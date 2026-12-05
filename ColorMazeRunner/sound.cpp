@@ -58,6 +58,32 @@ void sound_play(const char* path, float volume)
 	nextVoice = (nextVoice + 1) % VOICES;
 }
 
+void sound_play_range(const char* path, float startSec, float endSec, float volume)
+{
+	if (!engineReady) return;
+
+	ma_sound& s = voices[nextVoice];
+	if (voiceLoaded[nextVoice]) ma_sound_uninit(&s);
+	voiceLoaded[nextVoice] = false;
+
+	if (ma_sound_init_from_file(&engine, path, MA_SOUND_FLAG_DECODE, NULL, NULL, &s) != MA_SUCCESS) {
+		printf("[sound] 파일을 못 읽음: %s\n", path);
+		return;
+	}
+	voiceLoaded[nextVoice] = true;
+	ma_sound_set_volume(&s, volume);
+	ma_sound_seek_to_second(&s, startSec);
+
+	//--- 재생 중인 파일의 일부만 쓰므로, (endSec - startSec) 만큼만 재생하고 자동으로 멈추게 예약
+	ma_uint32 sampleRate = ma_engine_get_sample_rate(&engine);
+	ma_uint64 stopFrame = ma_engine_get_time_in_pcm_frames(&engine) + (ma_uint64)((endSec - startSec) * sampleRate);
+	ma_sound_set_stop_time_in_pcm_frames(&s, stopFrame);
+
+	ma_sound_start(&s);
+
+	nextVoice = (nextVoice + 1) % VOICES;
+}
+
 void sound_play_bgm(const char* path, float volume)
 {
 	if (!engineReady) return;

@@ -23,6 +23,8 @@ void draw_maze(Shader* shader);
 bool maze_is_blocked(const glm::vec3& pos);
 
 void init_item();
+void update_item(float dt);
+void item_interact(const glm::vec3& playerPos);
 void draw_item(Shader* shader);
 void draw_player_head(Shader* shader, const glm::vec3& playerPos);
 void draw_textured_items(Shader* shader);
@@ -304,6 +306,7 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_gun(window, camera, dt);
 	update_palette(window, dt);
 	update_bullets(window, camera, dt);
+	update_item(dt);
 
 	bigMapOpen = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
 }
@@ -397,6 +400,9 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 
 	if (key == GLFW_KEY_M)
 		camera->toggleAdminMode();
+
+	if (key == GLFW_KEY_E)
+		item_interact(camera->position);
 }
 
 void playmode::onMouseMove(GLFWwindow* window, double xpos, double ypos)
