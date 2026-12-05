@@ -86,7 +86,7 @@ int main(int argc, char** argv)
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
 	sound_init();                  //--- 사운드 엔진 켜기 (실패해도 게임은 소리 없이 돌아감)
-	sound_play_bgm("Resources/bgm.wav", 0.60f);  //--- 배경음악 (계속 반복)
+	sound_play_bgm("Resources/bgm.mp3", 0.60f);  //--- 배경음악 (계속 반복)
 
 	change_mode(new titlemode());  //--- 타이틀 화면부터 시작
 
