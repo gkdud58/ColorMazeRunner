@@ -1,0 +1,82 @@
+﻿#define MINIAUDIO_IMPLEMENTATION
+#include "miniaudio.h"
+
+#include "sound.h"
+#include <cstdio>
+
+namespace {
+	ma_engine engine;
+	bool engineReady = false;
+
+	ma_sound bgm;
+	bool bgmLoaded = false;
+
+	//--- 효과음은 미리 몇 개 만들어 두고 돌려 쓴다 (연사해도 소리가 겹쳐서 나옴)
+	const int VOICES = 24;
+	ma_sound voices[VOICES];
+	bool voiceLoaded[VOICES] = {};
+	int nextVoice = 0;
+}
+
+bool sound_init()
+{
+	if (ma_engine_init(NULL, &engine) != MA_SUCCESS) {
+		printf("[sound] 오디오 장치를 열 수 없음\n");
+		return false;
+	}
+	engineReady = true;
+	return true;
+}
+
+void sound_shutdown()
+{
+	if (!engineReady) return;
+	sound_stop_bgm();
+	for (int i = 0; i < VOICES; i++)
+		if (voiceLoaded[i]) { ma_sound_uninit(&voices[i]); voiceLoaded[i] = false; }
+	ma_engine_uninit(&engine);
+	engineReady = false;
+}
+
+void sound_play(const char* path, float volume)
+{
+	if (!engineReady) return;
+
+	ma_sound& s = voices[nextVoice];
+	if (voiceLoaded[nextVoice]) ma_sound_uninit(&s);
+	voiceLoaded[nextVoice] = false;
+
+	//--- DECODE: 파일을 메모리에 풀어 둠. 같은 파일은 엔진이 캐시해서 재사용함
+	if (ma_sound_init_from_file(&engine, path, MA_SOUND_FLAG_DECODE, NULL, NULL, &s) != MA_SUCCESS) {
+		printf("[sound] 파일을 못 읽음: %s\n", path);
+		return;
+	}
+	voiceLoaded[nextVoice] = true;
+	ma_sound_set_volume(&s, volume);
+	ma_sound_start(&s);
+
+	nextVoice = (nextVoice + 1) % VOICES;
+}
+
+void sound_play_bgm(const char* path, float volume)
+{
+	if (!engineReady) return;
+	sound_stop_bgm();
+
+	//--- STREAM: 긴 파일은 조금씩 읽어서 재생
+	if (ma_sound_init_from_file(&engine, path, MA_SOUND_FLAG_STREAM, NULL, NULL, &bgm) != MA_SUCCESS) {
+		printf("[sound] BGM 파일을 못 읽음: %s\n", path);
+		return;
+	}
+	bgmLoaded = true;
+	ma_sound_set_looping(&bgm, MA_TRUE);
+	ma_sound_set_volume(&bgm, volume);
+	ma_sound_start(&bgm);
+}
+
+void sound_stop_bgm()
+{
+	if (!bgmLoaded) return;
+	ma_sound_uninit(&bgm);
+	bgmLoaded = false;
+}

@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include "sound.h"
 #include <GL/glew.h>
 #include <GL/glfw3.h>
 #include <gl/glm/gtc/matrix_transform.hpp>
@@ -97,6 +99,7 @@ void Camera::processJump(GLFWwindow* window, float dt)
 		position.y = groundHeight;
 		verticalVelocity = 0.0f;
 		onGround = true;
+		sound_play("Resources/land.wav", 0.8f);  //--- 착지 소리
 	}
 }
 
@@ -208,7 +211,14 @@ void Camera::processKeyboard(GLFWwindow* window, float dt)
 		return;
 	}
 
+	//--- 발소리: 헤드밥이 아래로 내려가는 순간(sin(bobPhase*2)의 최저점)마다 한 발
+	float stepBefore = floorf((bobPhase + 0.785398f) / 3.14159265f);
 	bobPhase += dt * speed * 0.6;
+	float stepAfter = floorf((bobPhase + 0.785398f) / 3.14159265f);
+	if (stepAfter != stepBefore) {
+		static const char* STEPS[] = { "Resources/step1.wav", "Resources/step2.wav", "Resources/step3.wav", "Resources/step4.wav" };
+		sound_play(STEPS[rand() % 4], isSprinting ? 0.55f : 0.35f);  //--- 달릴 때 더 크게
+	}
 
 	if (bobBlend < 1.0f) {
 		bobBlend += 0.1f;

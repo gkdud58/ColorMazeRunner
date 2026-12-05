@@ -4,6 +4,7 @@
 #include "gun.h"
 #include "palette.h"
 #include "paint.h"
+#include "sound.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -126,6 +127,7 @@ namespace {
 
 		// 보색 판정 추가
 		bullets.push_back({ muzzle, dir * BULLET_SPEED, get_paint_color(), get_paint_index(), BULLET_LIFE });
+		sound_play("Resources/shot.wav", 0.6f);
 	}
 }
 

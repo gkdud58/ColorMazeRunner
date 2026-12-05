@@ -3,6 +3,7 @@
 
 #include "game_framework.h"
 #include "title_mode.h"
+#include "sound.h"
 
 GLint width, height;
 
@@ -84,6 +85,9 @@ int main(int argc, char** argv)
 	//--- 커서를 숨기고 창 안에 가둔다 (FPS 방식)
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
+	sound_init();                  //--- 사운드 엔진 켜기 (실패해도 게임은 소리 없이 돌아감)
+	sound_play_bgm("Resources/bgm.wav", 0.60f);  //--- 배경음악 (계속 반복)
+
 	change_mode(new titlemode());  //--- 타이틀 화면부터 시작
 
 	double lastTime = glfwGetTime();
@@ -103,6 +107,7 @@ int main(int argc, char** argv)
 
 	current_mode->finish();
 	delete current_mode;
+	sound_shutdown();
 	glfwDestroyWindow(window);
 	glfwTerminate();
 	return 0;
