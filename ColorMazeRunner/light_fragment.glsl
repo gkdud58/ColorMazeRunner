@@ -24,9 +24,9 @@ void main()
 		vec4 texColor = texture(outTexture, TexCoord);
 		if (texColor.a < 0.1)
 			discard;             //--- 배경 투명한 부분은 안 그림
-		
+
 		baseColor = texColor.rgb * objectColor;   // 페인트
-	} 
+	}
 	else {
 		baseColor = objectColor;
 		if (dot(normalVector, vec3(0.0, 1.0, 0.0)) > 0.9) {

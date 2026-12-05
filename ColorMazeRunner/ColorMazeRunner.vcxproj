@@ -143,6 +143,8 @@
     <None Include="fragment.glsl" />
     <None Include="light_fragment.glsl" />
     <None Include="light_vertex.glsl" />
+    <None Include="scope_fragment.glsl" />
+    <None Include="scope_vertex.glsl" />
     <None Include="tex_fragment.glsl" />
     <None Include="tex_vertex.glsl" />
     <None Include="vertex.glsl" />
@@ -160,6 +162,7 @@
     <ClCompile Include="palette.cpp" />
     <ClCompile Include="maze.cpp" />
     <ClCompile Include="playmode.cpp" />
+    <ClCompile Include="scope.cpp" />
     <ClCompile Include="Shader.cpp" />
     <ClCompile Include="sound.cpp" />
     <ClCompile Include="title_mode.cpp" />
@@ -173,6 +176,7 @@
     <ClInclude Include="paint.h" />
     <ClInclude Include="palette.h" />
     <ClInclude Include="playmode.h" />
+    <ClInclude Include="scope.h" />
     <ClInclude Include="Shader.h" />
     <ClInclude Include="sound.h" />
     <ClInclude Include="miniaudio.h" />

@@ -277,10 +277,25 @@ void update_gun(GLFWwindow* window, Camera* camera, float dt)
 	camera->mouseSensitivity = glm::mix(HIP_SENSITIVITY, ADS_SENSITIVITY, aim);
 }
 
+
+
+
 float gun_spin_ratio()
 {
 	return spinSpeed / MAX_SPIN_SPEED;
 }
+
+bool gun_is_scoped()
+{
+	return scoped;
+}
+
+float gun_aim_amount()
+{
+	return aim;
+}
+
+
 
 glm::vec3 gun_muzzle_world(const Camera* camera)
 {

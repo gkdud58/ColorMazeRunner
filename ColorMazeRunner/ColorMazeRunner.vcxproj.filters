@@ -33,6 +33,12 @@
     <None Include="tex_vertex.glsl">
       <Filter>헤더 파일</Filter>
     </None>
+    <None Include="scope_fragment.glsl">
+      <Filter>헤더 파일</Filter>
+    </None>
+    <None Include="scope_vertex.glsl">
+      <Filter>헤더 파일</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="bullet.cpp">
@@ -77,6 +83,9 @@
     <ClCompile Include="paint.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="scope.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="bullet.h">
@@ -110,6 +119,9 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="paint.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="scope.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
   </ItemGroup>

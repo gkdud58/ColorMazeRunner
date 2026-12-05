@@ -1,4 +1,6 @@
-#include <vector>
+﻿#include <vector>
+#include <cstdlib>
+#include <ctime>
 #include <GL/glew.h>
 #include <GL/glfw3.h>
 #include <gl/glm/glm.hpp>
@@ -10,6 +12,9 @@
 #include "palette.h"
 #include "bullet.h"
 #include "paint.h"
+
+#include "scope.h"
+
 #include "playmode.h"
 
 
@@ -41,6 +46,8 @@ namespace {
 	Shader* enemyTexShader = nullptr;
 	Camera* camera = nullptr;
 
+	bool bigMapOpen = false;  //--- Tab을 누르고 있는 동안 미니맵을 화면 중앙에 크게 펼침
+
 	// 플레이어 카메라 y축
 	const float PLAYER_EYE_HEIGHT = 3.5f;
 
@@ -51,7 +58,7 @@ namespace {
 
 	enum MonsterType { MONSTER_ZOMBIE, MONSTER_CRIPER, MONSTER_ENDERMAN };
 
-	const int MONSTER_MAX_HP = 3;      //--- 보색으로 몇 번 맞아야 죽는지
+	const int MONSTER_MAX_HP = 100;      //--- 보색으로 몇 번 맞아야 죽는지
 
 	struct Monster {
 		MonsterType type;
@@ -63,34 +70,130 @@ namespace {
 
 	std::vector<Monster> monsters;
 
-	void init_monsters() {
-		monsters.clear();
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f),0, MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,steveTex, glm::vec3(-5.0f, 0.0f, 108.0f),2, MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,rakkoTex, glm::vec3(10.0f, 0.0f, 108.0f),4, MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f), 6, MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-20.0f, 0.0f, 108.0f), 1, MONSTER_MAX_HP });
+	int randomColorIndex() {
+		return rand() % get_palette_color_count();
 	}
 
-	void draw_monsters(Shader* shader) {
+	void init_monsters() {
+		srand((unsigned int)time(nullptr));
+		monsters.clear();
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,steveTex, glm::vec3(-5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,rakkoTex, glm::vec3(10.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-20.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+	}
+
+	void draw_monsters(Shader* shader, bool flatColor = false) {
+		int flatColorMode = 0;
+		if (flatColor)
+			flatColorMode = 1;
+		shader->setInt("flatColorMode", flatColorMode);
 		for (const Monster& m : monsters) {
 			if (m.hp <= 0)
 				continue;
 
 			bind_texture(shader, m.texture);
 			shader->setVec3("tintColor", get_palette_color(m.colorIndex));
+			shader->setVec3("compColor", get_palette_color(get_complementary_index(m.colorIndex)));
 			switch (m.type) {
-			case MONSTER_ZOMBIE:   
-				draw_zombie_textured(shader, m.pos);   
+			case MONSTER_ZOMBIE:
+				draw_zombie_textured(shader, m.pos);
 				break;
-			case MONSTER_CRIPER:   
-				draw_criper_textured(shader, m.pos);   
+			case MONSTER_CRIPER:
+				draw_criper_textured(shader, m.pos);
 				break;
-			case MONSTER_ENDERMAN: 
-				draw_enderman_textured(shader, m.pos); 
+			case MONSTER_ENDERMAN:
+				draw_enderman_textured(shader, m.pos);
 				break;
 			}
 		}
+	}
+
+	// 체력바
+	GLuint barVao = 0, barVbo = 0;
+
+	void init_health_bar()
+	{
+		//--- 가운데가 원점인 1x1 사각형 (법선은 안 씀)
+		float d[] = {
+			-0.5f, -0.5f, 0.0f,  0,0,1,
+			 0.5f, -0.5f, 0.0f,  0,0,1,
+			 0.5f,  0.5f, 0.0f,  0,0,1,
+			-0.5f, -0.5f, 0.0f,  0,0,1,
+			 0.5f,  0.5f, 0.0f,  0,0,1,
+			-0.5f,  0.5f, 0.0f,  0,0,1,
+		};
+		glGenVertexArrays(1, &barVao);
+		glBindVertexArray(barVao);
+		glGenBuffers(1, &barVbo);
+		glBindBuffer(GL_ARRAY_BUFFER, barVbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(d), d, GL_STATIC_DRAW);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+		glEnableVertexAttribArray(1);
+	}
+
+	const float HEALTH_BAR_WIDTH = 1.0f;
+	const float HEALTH_BAR_HEIGHT = 0.12f;
+	const float HEALTH_BAR_Y_OFFSET = 2.3f;  //--- 몬스터 머리 위로 띄우는 높이
+	const float HEALTH_BAR_MAX_DIST = 30.0f; //--- 이보다 멀리 있는 몬스터는 체력바를 안 그림 (근처 몬스터만)
+
+	//--- center에 right/up으로 카메라를 보도록 세운 사각형 하나 그리기
+	void drawBar(Shader* shader, const glm::vec3& center, const glm::vec3& right, const glm::vec3& up, float w, float h, const glm::vec3& color)
+	{
+		glm::mat4 model(1.0f);
+		model[0] = glm::vec4(right * w, 0.0f);
+		model[1] = glm::vec4(up * h, 0.0f);
+		model[2] = glm::vec4(glm::cross(right, up), 0.0f);
+		model[3] = glm::vec4(center, 1.0f);
+
+		shader->setMat4("model", model);
+		shader->setVec3("objectColor", color);
+		glBindVertexArray(barVao);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+	}
+
+	void draw_health_bars(const glm::mat4& view, const glm::mat4& projection)
+	{
+		floorShader->use();
+		floorShader->setMat4("view", view);
+		floorShader->setMat4("projection", projection);
+		floorShader->setBool("unlit", true);
+		floorShader->setBool("useTexture", false);
+		//--- 벽이나 몬스터 자기 몸에 가려지면 정작 봐야 할 체력바가 안 보이니, 항상 위에 보이게 함
+		//--- 대신 너무 먼 몬스터(벽 너머 등)까지 뚫고 보이지 않도록 가까운 몬스터만 그림
+		glDisable(GL_DEPTH_TEST);
+
+		glm::vec3 right = camera->right();
+		glm::vec3 up(0.0f, 1.0f, 0.0f);
+
+		for (const Monster& m : monsters) {
+			if (m.hp <= 0)
+				continue;
+			if (glm::length(m.pos - camera->position) > HEALTH_BAR_MAX_DIST)
+				continue;
+
+			glm::vec3 barPos = m.pos + glm::vec3(0.0f, HEALTH_BAR_Y_OFFSET, 0.0f);
+
+			//--- 바탕 (어두운 테두리 칸)
+			drawBar(floorShader, barPos, right, up, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT, glm::vec3(0.1f, 0.1f, 0.1f));
+
+			//--- 남은 체력만큼 왼쪽부터 채우는 빨간 칸
+			float ratio = (float)m.hp / (float)MONSTER_MAX_HP;
+			if (ratio > 0.0f) {
+				float pad = 0.05f;
+				float usableWidth = HEALTH_BAR_WIDTH - pad * 2.0f;
+				float innerWidth = usableWidth * ratio;
+				glm::vec3 outerLeft = barPos - right * (HEALTH_BAR_WIDTH * 0.5f);
+				glm::vec3 innerCenter = outerLeft + right * (pad + innerWidth * 0.5f);
+				drawBar(floorShader, innerCenter, right, up, innerWidth, HEALTH_BAR_HEIGHT - pad, glm::vec3(0.85f, 0.1f, 0.1f));
+			}
+		}
+
+		glEnable(GL_DEPTH_TEST);
+		floorShader->setBool("unlit", false);
 	}
 
 
@@ -112,6 +215,31 @@ namespace {
 		}
 		return false;
 	}
+
+	void draw_scope_world(const glm::mat4& view, const glm::mat4& projection) {
+		floorShader->use();
+		floorShader->setMat4("view", view);
+		floorShader->setMat4("projection", projection);
+		floorShader->setVec3("lightPos", lightPos);
+		floorShader->setVec3("lightColor", lightColor);
+		floorShader->setVec3("viewPos", camera->position);
+		floorShader->setBool("lightOn", true);
+		floorShader->setInt("unlit", 0);
+
+		draw_maze(floorShader);
+		draw_decals(floorShader);
+		draw_item(floorShader);
+		draw_textured_items(floorShader);
+
+		enemyTexShader->use();
+		enemyTexShader->setMat4("viewTransform", view);
+		enemyTexShader->setMat4("projectionTransform", projection);
+
+		draw_monsters(enemyTexShader, true);  //--- 스코프 안에서는 텍스처 무시하고 고유색 단색으로
+
+		//--- 깊이 테스트를 꺼놓고 그리므로, 몬스터보다 나중에 그려야 몸 위에 안 덮인다
+		draw_health_bars(view, projection);
+	}
 }
 
 // 총알이 몬스터에 맞았는지 검사. 맞았으면 true
@@ -128,7 +256,7 @@ bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex) {
 		if (dx * dx + dz * dz < minDist * minDist) {
 			if (paintColorIndex == get_complementary_index(m.colorIndex))
 				m.hp--;
-			
+
 			return true;
 		}
 	}
@@ -143,9 +271,12 @@ void playmode::init()
 	init_maze();
 	init_item();
 	init_gun();
+	init_scope();
+
 	init_palette();
 	init_bullets();
 	init_decals();
+	init_health_bar();
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
@@ -173,6 +304,8 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_gun(window, camera, dt);
 	update_palette(window, dt);
 	update_bullets(window, camera, dt);
+
+	bigMapOpen = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
 }
 
 void playmode::render()
@@ -207,12 +340,21 @@ void playmode::render()
 
 	draw_monsters(enemyTexShader);
 
+	//--- 깊이 테스트를 꺼놓고 그리므로, 몬스터보다 나중에 그려야 몸 위에 안 덮인다
+	draw_health_bars(view, proj);
+
 	floorShader->use();
 	draw_bullets(floorShader);
 	draw_gun(floorShader, camera);
 	draw_crosshair(floorShader, width, height);
 	draw_palette(floorShader, width, height);
 
+	float aimAmount = gun_aim_amount();
+	if (aimAmount > 0.01f)
+		draw_scopelens(draw_scope_world, camera, width, height, aimAmount);
+
+
+	floorShader->use();
 	glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
 	glm::mat4 top_proj = glm::ortho(-110.0f, 110.0f, -110.0f, 110.0f, 0.1f, 300.0f);
 
@@ -228,6 +370,24 @@ void playmode::render()
 	draw_maze(floorShader);
 	draw_item(floorShader);
 	draw_player_head(floorShader, camera->position);
+
+	//--- Tab을 누르고 있으면: 화면 중앙에 훨씬 큰 미니맵을 한 번 더 그려서 덮어씌움
+	if (bigMapOpen) {
+		int bigSize = (int)(height * 0.85f);
+		int bigX = (width - bigSize) / 2;
+		int bigY = (height - bigSize) / 2;
+
+		glViewport(bigX, bigY, bigSize, bigSize);
+		glClear(GL_DEPTH_BUFFER_BIT);
+
+		floorShader->setMat4("view", top_view);
+		floorShader->setMat4("projection", top_proj);
+		floorShader->setInt("unlit", 1);
+
+		draw_maze(floorShader);
+		draw_item(floorShader);
+		draw_player_head(floorShader, camera->position);
+	}
 }
 
 void playmode::KeyCallback(GLFWwindow* window, int key, int action)
@@ -241,7 +401,11 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 
 void playmode::onMouseMove(GLFWwindow* window, double xpos, double ypos)
 {
-	camera->processMouse(xpos, ypos);
+	//--- F를 눌러 팔레트가 열려 있으면: 마우스는 시점 회전이 아니라 색 고르는 방향으로 씀
+	if (is_palette_open())
+		palette_on_mouse_move(xpos, ypos);
+	else
+		camera->processMouse(xpos, ypos);
 }
 
 void playmode::onMouseScroll(GLFWwindow* window, double x, double y)

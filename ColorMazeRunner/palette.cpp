@@ -15,15 +15,13 @@ namespace {
 
 	//====================== 색 / 모양 조절은 여기서 ======================
 
-	//--- 색 조각 8개 (12시에서 시계 방향). 각 조각의 대표색 = 고를 때 나가는 물감 색
-	const int COLOR_COUNT = 8;
+	//--- 색 조각 6개 (12시에서 시계 방향). 각 조각의 대표색 = 고를 때 나가는 물감 색
+	const int COLOR_COUNT = 6;
 	const glm::vec3 BASE_COLORS[COLOR_COUNT] = {
 		glm::vec3(1.00f, 0.55f, 0.00f),  // 주황
 		glm::vec3(1.00f, 0.85f, 0.10f),  // 노랑
 		glm::vec3(0.35f, 0.80f, 0.10f),  // 초록
-		glm::vec3(0.10f, 0.75f, 0.85f),  // 청록
 		glm::vec3(0.15f, 0.45f, 0.90f),  // 파랑
-		glm::vec3(0.15f, 0.15f, 0.75f),  // 남색
 		glm::vec3(0.65f, 0.15f, 0.75f),  // 보라
 		glm::vec3(0.90f, 0.10f, 0.05f),  // 빨강
 	};
@@ -40,10 +38,14 @@ namespace {
 	const int ARC_STEPS = 10;            //--- 조각 하나의 호를 몇 번 쪼갤지 (많을수록 둥글게)
 	const int DISC_STEPS = 48;
 
+	const float STICK_SENSITIVITY = 0.0025f;  //--- 마우스 이동량 -> 가리키는 방향(스틱) 변화 속도
+	const float STICK_DEADZONE = 0.15f;       //--- 가운데서 이 반지름 안쪽이면 방향을 아직 안 고른 것으로 봄
+
 	//====================== 상태 ======================
-	int selected = 7;            //--- 처음엔 빨강
+	int selected = 5;            //--- 처음엔 빨강
 	bool open = false;
 	float openAmount = 0.0f;     //--- 0: 닫힘, 1: 완전히 열림 (부드럽게 커지는 애니메이션용)
+	glm::vec2 stick(0.0f);       //--- F를 누른 동안 마우스가 가리키는 방향 (가운데 0 ~ 테두리 1)
 
 	GLuint wheelVao = 0, wheelVbo = 0;
 	GLuint discVao = 0, discVbo = 0;
@@ -147,7 +149,11 @@ void init_palette()
 
 void update_palette(GLFWwindow* window, float dt)
 {
+	bool wasOpen = open;
 	open = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+
+	if (open && !wasOpen)
+		stick = glm::vec2(0.0f);  //--- 새로 열 때마다 가운데에서 다시 시작
 
 	float target = open ? 1.0f : 0.0f;
 	openAmount += (target - openAmount) * fmin(OPEN_SPEED * dt, 1.0f);
@@ -163,6 +169,27 @@ void palette_on_scroll(double yoffset)
 		selected = (selected + 1) % COLOR_COUNT;
 	else if (yoffset < 0.0)
 		selected = (selected + COLOR_COUNT - 1) % COLOR_COUNT;
+}
+
+void palette_on_mouse_move(double dx, double dy)
+{
+	if (!open)  //--- F를 누르고 있을 때만 방향으로 색을 고른다
+		return;
+
+	stick.x += (float)dx * STICK_SENSITIVITY;
+	stick.y -= (float)dy * STICK_SENSITIVITY;  //--- 화면 y는 아래로 증가하므로 뒤집어줌
+
+	float len = glm::length(stick);
+	if (len > 1.0f)
+		stick /= len;  //--- 바퀴 테두리 밖으로는 못 나가게
+
+	if (len > STICK_DEADZONE) {
+		//--- 가리키는 방향(각도)에서 가장 가까운 조각을 고른다 (12시 = 조각 0, 시계 방향)
+		float deg = glm::degrees(atan2(stick.y, stick.x));
+		float sectorWidth = 360.0f / COLOR_COUNT;
+		int k = (int)lround((90.0f - deg) / sectorWidth - 0.5f);
+		selected = ((k % COLOR_COUNT) + COLOR_COUNT) % COLOR_COUNT;
+	}
 }
 
 void draw_palette(Shader* shader, int screenW, int screenH)
@@ -203,6 +230,11 @@ void draw_palette(Shader* shader, int screenW, int screenH)
 		//--- 가운데 구멍: 흰 원 + 지금 고른 색
 		drawDisc(shader, center, radius * INNER_RADIUS, glm::vec3(1.0f));
 		drawDisc(shader, center, radius * INNER_RADIUS * 0.75f, BASE_COLORS[selected]);
+
+		//--- 마우스가 가리키는 방향에 작은 점(조준점) 표시
+		glm::vec2 stickPos = center + stick * radius;
+		drawDisc(shader, stickPos, 7.0f, glm::vec3(0.08f));
+		drawDisc(shader, stickPos, 4.0f, glm::vec3(1.0f));
 	}
 
 	glEnable(GL_DEPTH_TEST);
@@ -216,6 +248,7 @@ bool is_palette_open() { return open; }
 glm::vec3 get_palette_color(int index) { 
 	return BASE_COLORS[index % COLOR_COUNT]; 
 }
-int get_complementary_index(int index) { 
-	return (index + COLOR_COUNT / 2) % COLOR_COUNT; 
+int get_complementary_index(int index) {
+	return (index + COLOR_COUNT / 2) % COLOR_COUNT;
 }
+int get_palette_color_count() { return COLOR_COUNT; }

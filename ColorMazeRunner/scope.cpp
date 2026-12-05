@@ -10,16 +10,14 @@
 #include <gl/glm/gtc/matrix_transform.hpp>
 
 namespace {
-	//====================== 렌즈 조절은 여기서 ======================
-	const int   LENS_TEX_SIZE = 768;        //--- 렌즈 텍스처 해상도 (정사각형, 클수록 선명하지만 느려짐)
-	const float LENS_FOV = 15.0f;           //--- 렌즈 안쪽 확대 정도 (작을수록 많이 확대)
-	const float LENS_RADIUS_RATIO = 0.28f;  //--- 화면 높이 대비 렌즈 원 반지름
+	const int   lenstexture = 768; // 렌즈 텍스처 해상도 (클수록 선명하지만 느려짐)
+	const float lenszoom = 10.0f; // 렌즈 안쪽 확대 정도 (작을수록 많이 확대)
+	const float lens_ratio = 0.15f; // 화면 높이 대비 렌즈 원 반지름
 
 	GLuint fbo = 0, fboTex = 0, fboDepth = 0;
 	GLuint quadVao = 0, quadVbo = 0;
 	Shader* lensShader = nullptr;
 
-	//--- 화면에 그릴 사각형 하나: 위치(2) + uv(2). model 행렬로 위치/크기를 맞춘다.
 	void makeQuad()
 	{
 		float d[] = {
@@ -52,7 +50,8 @@ void init_scope()
 
 	glGenTextures(1, &fboTex);
 	glBindTexture(GL_TEXTURE_2D, fboTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, LENS_TEX_SIZE, LENS_TEX_SIZE, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+	//--- RGBA로: 알파 채널에 "이 픽셀은 이미 보색이니 렌즈에서 반전하지 마라"는 표시를 담아 보냄
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, lenstexture, lenstexture, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -61,7 +60,7 @@ void init_scope()
 
 	glGenRenderbuffers(1, &fboDepth);
 	glBindRenderbuffer(GL_RENDERBUFFER, fboDepth);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, LENS_TEX_SIZE, LENS_TEX_SIZE);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, lenstexture, lenstexture);
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, fboDepth);
 
 	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
@@ -74,19 +73,19 @@ void draw_scopelens(SceneDrawFn drawScene, const Camera* camera, int screenW, in
 {
 	//--- 1) 렌즈 텍스처에 장면을 확대된 FOV로 한 번 더 그린다
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-	glViewport(0, 0, LENS_TEX_SIZE, LENS_TEX_SIZE);
+	glViewport(0, 0, lenstexture, lenstexture);
 	glClearColor(0.5f, 0.7f, 1.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	glm::mat4 view = camera->viewMatrix();
-	glm::mat4 projection = glm::perspective(glm::radians(LENS_FOV), 1.0f, 0.01f, 200.0f);
+	glm::mat4 projection = glm::perspective(glm::radians(lenszoom), 1.0f, 0.01f, 200.0f);
 	drawScene(view, projection);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glViewport(0, 0, screenW, screenH);
 
 	//--- 2) 그 텍스처를 화면 가운데 원 안에 뒤집어서(반전) 띄운다
-	float radius = screenH * LENS_RADIUS_RATIO * aimAmount;
+	float radius = screenH * lens_ratio * aimAmount;
 	glm::vec3 center(screenW * 0.5f, screenH * 0.5f, 0.0f);
 
 	glDisable(GL_DEPTH_TEST);
