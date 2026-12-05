@@ -212,3 +212,10 @@ void draw_palette(Shader* shader, int screenW, int screenH)
 glm::vec3 get_paint_color() { return BASE_COLORS[selected]; }
 int get_paint_index() { return selected; }
 bool is_palette_open() { return open; }
+
+glm::vec3 get_palette_color(int index) { 
+	return BASE_COLORS[index % COLOR_COUNT]; 
+}
+int get_complementary_index(int index) { 
+	return (index + COLOR_COUNT / 2) % COLOR_COUNT; 
+}

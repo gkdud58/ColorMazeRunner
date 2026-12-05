@@ -17,3 +17,9 @@ void draw_palette(Shader* shader, int screenW, int screenH);  //--- 화면에 �
 glm::vec3 get_paint_color();   //--- 지금 고른 물감 색
 int get_paint_index();         //--- 지금 고른 색 번호 (0 ~ PALETTE_COLOR_COUNT-1)
 bool is_palette_open();        //--- 팔레트가 열려 있는지 (열려 있을 때 발사를 막고 싶으면 사용)
+
+bool is_palette_open();
+
+glm::vec3 get_palette_color(int index);
+
+int get_complementary_index(int index);

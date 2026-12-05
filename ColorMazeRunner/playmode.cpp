@@ -51,50 +51,88 @@ namespace {
 
 	enum MonsterType { MONSTER_ZOMBIE, MONSTER_CRIPER, MONSTER_ENDERMAN };
 
+	const int MONSTER_MAX_HP = 3;      //--- 보색으로 몇 번 맞아야 죽는지
+
 	struct Monster {
 		MonsterType type;
 		GLuint texture;
 		glm::vec3 pos;
+		int colorIndex;   //--- 이 몬스터 고유 물감 색 (팔레트 인덱스 0~7)
+		int hp;
 	};
 
 	std::vector<Monster> monsters;
 
 	void init_monsters() {
 		monsters.clear();
-		monsters.push_back({ MONSTER_ZOMBIE,   zombieTex,   glm::vec3(5.0f, 0.0f, 108.0f) });
-		monsters.push_back({ MONSTER_ZOMBIE,   steveTex,    glm::vec3(-5.0f, 0.0f, 108.0f) });
-		monsters.push_back({ MONSTER_ZOMBIE,   rakkoTex,    glm::vec3(10.0f, 0.0f, 108.0f) });
-		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f) });
-		monsters.push_back({ MONSTER_CRIPER,   criperTex,   glm::vec3(-20.0f, 0.0f, 108.0f) });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f),0, MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,steveTex, glm::vec3(-5.0f, 0.0f, 108.0f),2, MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,rakkoTex, glm::vec3(10.0f, 0.0f, 108.0f),4, MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f), 6, MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-20.0f, 0.0f, 108.0f), 1, MONSTER_MAX_HP });
 	}
 
 	void draw_monsters(Shader* shader) {
 		for (const Monster& m : monsters) {
+			if (m.hp <= 0)
+				continue;
+
 			bind_texture(shader, m.texture);
+			shader->setVec3("tintColor", get_palette_color(m.colorIndex));
 			switch (m.type) {
-			case MONSTER_ZOMBIE:   draw_zombie_textured(shader, m.pos);   break;
-			case MONSTER_CRIPER:   draw_criper_textured(shader, m.pos);   break;
-			case MONSTER_ENDERMAN: draw_enderman_textured(shader, m.pos); break;
+			case MONSTER_ZOMBIE:   
+				draw_zombie_textured(shader, m.pos);   
+				break;
+			case MONSTER_CRIPER:   
+				draw_criper_textured(shader, m.pos);   
+				break;
+			case MONSTER_ENDERMAN: 
+				draw_enderman_textured(shader, m.pos); 
+				break;
 			}
 		}
 	}
 
+
+
 	const float PLAYER_COLLIDE_RADIUS = 0.5f;
 	const float MONSTER_COLLIDE_RADIUS = 0.6f;
-
 	bool player_is_blocked(const glm::vec3& pos) {
 		if (maze_is_blocked(pos))
 			return true;
 
 		float minDist = PLAYER_COLLIDE_RADIUS + MONSTER_COLLIDE_RADIUS;
 		for (const Monster& m : monsters) {
+			if (m.hp <= 0)
+				continue;
 			float dx = pos.x - m.pos.x;
 			float dz = pos.z - m.pos.z;
-			if (dx * dx + dz * dz < minDist * minDist)
+			if ((dx * dx + dz * dz) < (minDist * minDist))
 				return true;
 		}
 		return false;
 	}
+}
+
+// 총알이 몬스터에 맞았는지 검사. 맞았으면 true
+bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex) {
+	for (Monster& m : monsters) {
+		if (m.hp <= 0)
+			continue;
+		
+		float dx = pos.x - m.pos.x;
+		float dz = pos.z - m.pos.z;
+		
+		float minDist = radius + MONSTER_COLLIDE_RADIUS;
+
+		if (dx * dx + dz * dz < minDist * minDist) {
+			if (paintColorIndex == get_complementary_index(m.colorIndex))
+				m.hp--;
+			
+			return true;
+		}
+	}
+	return false;
 }
 
 void playmode::init()

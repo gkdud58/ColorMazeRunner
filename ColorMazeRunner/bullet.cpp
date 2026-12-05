@@ -16,6 +16,8 @@
 bool maze_blocked_at(const glm::vec3& pos, float radius);  //--- maze.cpp
 bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal);  //--- maze.cpp
 
+bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex);
+
 namespace {
 	//====================== 총알 조절은 여기서 ======================
 	const float BULLET_RADIUS = 0.09f;     //--- 물감 공 크기
@@ -33,6 +35,10 @@ namespace {
 		glm::vec3 pos;
 		glm::vec3 vel;
 		glm::vec3 color;
+		
+		// 보색
+		int colorIndex;
+
 		float life;
 	};
 
@@ -118,7 +124,8 @@ namespace {
 		if ((int)bullets.size() >= MAX_BULLETS)
 			bullets.erase(bullets.begin());  //--- 너무 많으면 가장 오래된 것부터 지움
 
-		bullets.push_back({ muzzle, dir * BULLET_SPEED, get_paint_color(), BULLET_LIFE });
+		// 보색 판정 추가
+		bullets.push_back({ muzzle, dir * BULLET_SPEED, get_paint_color(), get_paint_index(), BULLET_LIFE });
 	}
 }
 
@@ -149,19 +156,26 @@ void update_bullets(GLFWwindow* window, const Camera* camera, float dt)
 		b.vel.y -= BULLET_GRAVITY * dt;
 		glm::vec3 next = b.pos + b.vel * dt;
 		b.life -= dt;
+		
+		// 몬스터
+		if (monster_hit(next, BULLET_RADIUS, b.colorIndex)) {
+			bullets[i] = bullets.back();
+			bullets.pop_back();
+			continue;
+		}
 
 		if (b.life <= 0.0f || sweepHits(b.pos, next)) {
 			glm::vec3 hitPoint, hitNormal;
-
+			// 벽
 			if (maze_wall_hit_point(next, BULLET_RADIUS, hitPoint, hitNormal)) {
 				spawn_decal(hitPoint, hitNormal, b.color);
 			}
+			// 바닥
 			else if (next.y - BULLET_RADIUS <= 0.0f) {
-				spawn_decal(glm::vec3(next.x, 0.0, next.z), glm::vec3(0.0, 1, 0), b.color);
+				spawn_decal(glm::vec3(next.x, 0.0f, next.z), glm::vec3(0.0f, 1.0f, 0.0f), b.color);
 			}
 			bullets[i] = bullets.back();
 			bullets.pop_back();
-			
 			continue;
 		}
 

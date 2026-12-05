@@ -5,6 +5,8 @@ out vec4 FragColor;	//--- 색상 출력
 uniform sampler2D outTexture;	//--- 텍스처 샘플러
 uniform float texScale;		//--- 1.0: 원래 크기(면 전체), 0.5면 절반 크기로 작아져서 가운데 보임
 
+uniform vec3 tintColor;
+
 void main(void)
 {
 	//--- 면 중앙을 기준으로 텍스처 좌표를 texScale만큼 확대/축소해서 샘플링

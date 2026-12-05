@@ -146,7 +146,7 @@ void init_maze() {
 
 
 
-const glm::vec3 FLOOR_COLOR = glm::vec3(0.85f, 0.85f, 0.85f);
+const glm::vec3 FLOOR_COLOR = glm::vec3(0.59f, 0.82f, 0.59f);
 const float FLOOR_SIZE = 350.0f;
 const float FLOOR_THICKNESS = 0.4f;
 
