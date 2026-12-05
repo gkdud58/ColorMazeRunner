@@ -3,6 +3,7 @@
 #include "Camera.h"
 #include "gun.h"
 #include "palette.h"
+#include "paint.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -12,7 +13,8 @@
 #include <gl/glm/glm.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
 
-bool maze_sphere_hits_wall(const glm::vec3& pos, float radius);  //--- maze.cpp
+bool maze_blocked_at(const glm::vec3& pos, float radius);  //--- maze.cpp
+bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal);  //--- maze.cpp
 
 namespace {
 	//====================== 총알 조절은 여기서 ======================
@@ -84,7 +86,7 @@ namespace {
 	{
 		if (p.y - BULLET_RADIUS <= 0.0f)  //--- 바닥 (y = 0)
 			return true;
-		return maze_sphere_hits_wall(p, BULLET_RADIUS);
+		return maze_blocked_at(p, BULLET_RADIUS);
 	}
 
 	//--- from -> to 구간을 STEP씩 나눠 검사. 중간에 닿으면 true
@@ -138,10 +140,10 @@ void update_bullets(GLFWwindow* window, const Camera* camera, float dt)
 		}
 	}
 	else {
-		fireTimer = 1.0f;  //--- 손을 떼면 "바로 쏠 준비" 상태로 -> 다음에 누르는 첫 프레임에 즉시 발사
+		fireTimer = 1.0f; 
 	}
 
-	//--- 이동 + 충돌
+	// 이동 + 충돌
 	for (size_t i = 0; i < bullets.size(); ) {
 		Bullet& b = bullets[i];
 		b.vel.y -= BULLET_GRAVITY * dt;
@@ -149,11 +151,20 @@ void update_bullets(GLFWwindow* window, const Camera* camera, float dt)
 		b.life -= dt;
 
 		if (b.life <= 0.0f || sweepHits(b.pos, next)) {
-			//--- 닿으면 사라짐 (나중에 여기서 물감 자국을 남기면 된다)
+			glm::vec3 hitPoint, hitNormal;
+
+			if (maze_wall_hit_point(next, BULLET_RADIUS, hitPoint, hitNormal)) {
+				spawn_decal(hitPoint, hitNormal, b.color);
+			}
+			else if (next.y - BULLET_RADIUS <= 0.0f) {
+				spawn_decal(glm::vec3(next.x, 0.0, next.z), glm::vec3(0.0, 1, 0), b.color);
+			}
 			bullets[i] = bullets.back();
 			bullets.pop_back();
+			
 			continue;
 		}
+
 		b.pos = next;
 		i++;
 	}
@@ -165,13 +176,16 @@ void draw_bullets(Shader* shader)
 		return;
 
 	shader->setBool("useTexture", false);
-	shader->setInt("unlit", 1);  //--- 물감이라 조명 영향 없이 고른 색 그대로 선명하게
+	shader->setInt("unlit", 1);
 	glBindVertexArray(sphereVao);
+
 	for (const Bullet& b : bullets) {
 		glm::mat4 model = glm::translate(glm::mat4(1.0f), b.pos) * glm::scale(glm::mat4(1.0f), glm::vec3(BULLET_RADIUS));
+		
 		shader->setMat4("model", model);
 		shader->setVec3("objectColor", b.color);
-		shader->setVec3("topColor", b.color);  //--- 셰이더가 윗면에 topColor를 쓰므로 같은 색으로
+		shader->setVec3("topColor", b.color);
+
 		glDrawArrays(GL_TRIANGLES, 0, sphereCount);
 	}
 	shader->setInt("unlit", 0);

@@ -9,6 +9,7 @@
 #include "gun.h"
 #include "palette.h"
 #include "bullet.h"
+#include "paint.h"
 #include "playmode.h"
 
 
@@ -106,6 +107,7 @@ void playmode::init()
 	init_gun();
 	init_palette();
 	init_bullets();
+	init_decals();
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
@@ -156,6 +158,7 @@ void playmode::render()
 	floorShader->setInt("unlit", 0);
 
 	draw_maze(floorShader);
+	draw_decals(floorShader);
 
 	draw_item(floorShader);
 	draw_textured_items(floorShader);

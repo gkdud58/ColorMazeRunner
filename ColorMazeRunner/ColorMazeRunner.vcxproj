@@ -156,6 +156,7 @@
     <ClCompile Include="gun.cpp" />
     <ClCompile Include="item.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="paint.cpp" />
     <ClCompile Include="palette.cpp" />
     <ClCompile Include="maze.cpp" />
     <ClCompile Include="playmode.cpp" />
@@ -168,6 +169,7 @@
     <ClInclude Include="gamemode.h" />
     <ClInclude Include="game_framework.h" />
     <ClInclude Include="gun.h" />
+    <ClInclude Include="paint.h" />
     <ClInclude Include="palette.h" />
     <ClInclude Include="playmode.h" />
     <ClInclude Include="Shader.h" />

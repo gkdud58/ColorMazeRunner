@@ -305,6 +305,9 @@ void draw_gun(Shader* shader, const Camera* camera)
 	glBindTexture(GL_TEXTURE_2D, gunTex);
 	shader->setInt("outTexture", 0);
 
+	// 흰색이라서 텍스쳐 색 그대로 나옴
+	shader->setVec3("objectColor", glm::vec3(1.0f));
+
 	drawTexPart(shader, m4Mesh, gun * glm::scale(glm::mat4(1.0f), glm::vec3(M4_SCALE)));
 
 	glm::mat4 scopeModel = gun * glm::translate(glm::mat4(1.0f), SCOPE_OFFSET) * glm::scale(glm::mat4(1.0f), glm::vec3(SCOPE_SCALE));

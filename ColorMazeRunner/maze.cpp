@@ -351,13 +351,33 @@ bool maze_is_blocked(const glm::vec3& pos) {
 }
 
 //--- 작은 공(총알 등)이 벽에 닿았는지: 3D로 검사 (벽 높이도 봄)
-bool maze_sphere_hits_wall(const glm::vec3& pos, float radius) {
+bool maze_blocked_at(const glm::vec3& pos, float radius) {
 	for (const WallBox& w : walls) {
 		glm::vec3 half = w.size * 0.5f;
 		glm::vec3 nearest = glm::clamp(pos, w.center - half, w.center + half);
 		glm::vec3 d = pos - nearest;
 		if (glm::dot(d, d) < radius * radius)
 			return true;
+	}
+	return false;
+}
+
+//--- 총알이 벽에 닿은 정확한 위치(hitPoint)와 벽이 바라보는 방향(hitNormal)을 구한다. 데칼 찍을 때 씀.
+bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal) {
+	for (const WallBox& w : walls) {
+		glm::vec3 half = w.size * 0.5f;
+		glm::vec3 nearest = glm::clamp(pos, w.center - half, w.center + half);
+		glm::vec3 d = pos - nearest;
+		float distSq = glm::dot(d, d);
+		if (distSq < radius * radius) {
+			outPoint = nearest;
+			float dist = sqrt(distSq);
+			if (dist > 0.0001f)
+				outNormal = d / dist;
+			else
+				outNormal = glm::vec3(0.0f, 0.0f, 1.0f);
+			return true;
+		}
 	}
 	return false;
 }
