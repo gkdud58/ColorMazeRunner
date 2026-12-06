@@ -42,9 +42,9 @@ void init_enderman_texture(const char* textureFile, GLuint& outTexture);
 
 void bind_texture(Shader* shader, GLuint texture);
 
-void draw_zombie_textured(Shader* shader, glm::vec3 worldPos);
-void draw_criper_textured(Shader* shader, glm::vec3 worldPos);
-void draw_enderman_textured(Shader* shader, glm::vec3 worldPos);
+void draw_zombie_textured(Shader* shader, glm::vec3 worldPos, float facingDeg);
+void draw_criper_textured(Shader* shader, glm::vec3 worldPos, float facingDeg);
+void draw_enderman_textured(Shader* shader, glm::vec3 worldPos, float facingDeg);
 
 extern GLint width, height;  //--- main.cpp에서 만듦 (윈도우 프레임버퍼 크기)
 
@@ -73,6 +73,11 @@ namespace {
 		glm::vec3 pos;
 		int colorIndex;   //--- 이 몬스터 고유 물감 색 (팔레트 인덱스 0~7)
 		int hp;
+
+		glm::vec3 homePos;      //--- 배회할 때 기준이 되는 자기 출발 위치
+		glm::vec3 wanderTarget; //--- 지금 걸어가고 있는 배회 목표 지점
+		bool chasing = false;   //--- 플레이어를 한 번이라도 봤으면 true, 이후로는 계속 따라다님
+		float facingDeg = 180.0f;  //--- 지금 걷고 있는 방향으로 모델을 돌려서 보여줌
 	};
 
 	std::vector<Monster> monsters;
@@ -160,6 +165,102 @@ namespace {
 
 		// 4구간
 
+		for (Monster& m : monsters) {
+			m.homePos = m.pos;
+			m.wanderTarget = m.pos;
+			m.chasing = false;
+		}
+	}
+
+	//--- 몬스터 AI 조절은 여기서 ---
+	const float MONSTER_WANDER_RANGE = 10.0f;  //--- 플레이어를 못 봤을 때, 출발 위치 기준 xz축으로 이 범위 안에서만 돌아다님
+	const float MONSTER_WANDER_SPEED = 4.0f;
+	const float MONSTER_CHASE_SPEED = 3.0f;
+	const float MONSTER_VIEW_DISTANCE = 25.0f;  //--- 이 거리 안이고 벽에 안 가려야 플레이어를 봄
+	const float MONSTER_REACH_DIST = 1.0f;      //--- 배회 목표 지점에 도착했다고 볼 거리
+	const float LOS_STEP = 0.5f;                //--- 시야 검사: 이 거리씩 나눠서 벽에 걸리는지 봄
+	const float MONSTER_COLLIDE_RADIUS = 0.6f;
+
+	float randRangeMonster(float a, float b) {
+		return a + (b - a) * (rand() / (float)RAND_MAX);
+	}
+
+	//--- from에서 to까지 직선으로 가는 동안 벽에 가리는 곳이 있으면 못 보는 것 (양 끝은 검사 안 함)
+	bool has_line_of_sight(const glm::vec3& from, const glm::vec3& to) {
+		glm::vec3 delta = to - from;
+		float len = glm::length(glm::vec2(delta.x, delta.z));
+		int steps = (int)ceil(len / LOS_STEP);
+		if (steps < 1) steps = 1;
+		for (int s = 1; s < steps; s++) {
+			glm::vec3 p = from + delta * (s / (float)steps);
+			if (maze_is_blocked(p))
+				return false;
+		}
+		return true;
+	}
+
+	bool monster_sees_player(const glm::vec3& monsterPos) {
+		glm::vec3 toPlayer = camera->position - monsterPos;
+		float dist = glm::length(glm::vec2(toPlayer.x, toPlayer.z));
+		if (dist > MONSTER_VIEW_DISTANCE)
+			return false;
+		return has_line_of_sight(monsterPos, camera->position);
+	}
+
+	void pick_new_wander_target(Monster& m) {
+		float ox = randRangeMonster(-MONSTER_WANDER_RANGE, MONSTER_WANDER_RANGE);
+		float oz = randRangeMonster(-MONSTER_WANDER_RANGE, MONSTER_WANDER_RANGE);
+		m.wanderTarget = m.homePos + glm::vec3(ox, 0.0f, oz);
+	}
+
+	//--- candidatePos에서 다른 몬스터와 겹치는지 (자기 자신은 빼고 검사)
+	bool monster_overlaps_others(const Monster& self, const glm::vec3& candidatePos) {
+		float minDist = MONSTER_COLLIDE_RADIUS * 2.0f;
+		for (const Monster& other : monsters) {
+			if (&other == &self || other.hp <= 0)
+				continue;
+			float dx = candidatePos.x - other.pos.x;
+			float dz = candidatePos.z - other.pos.z;
+			if (dx * dx + dz * dz < minDist * minDist)
+				return true;
+		}
+		return false;
+	}
+
+	//--- 플레이어를 봤으면 계속 쫓아오고, 못 봤으면 자기 출발 위치 주변을 랜덤하게 돌아다님
+	void update_monster_ai(float dt) {
+		for (Monster& m : monsters) {
+			if (m.hp <= 0)
+				continue;
+
+			if (!m.chasing && monster_sees_player(m.pos))
+				m.chasing = true;
+
+			glm::vec3 target = m.chasing ? camera->position : m.wanderTarget;
+
+			glm::vec3 toTarget = target - m.pos;
+			toTarget.y = 0.0f;
+			float dist = glm::length(toTarget);
+
+			if (!m.chasing && dist < MONSTER_REACH_DIST) {
+				pick_new_wander_target(m);
+				continue;
+			}
+
+			if (dist < 0.001f)
+				continue;
+
+			glm::vec3 dir = toTarget / dist;
+			m.facingDeg = glm::degrees(atan2(-dir.x, -dir.z));  //--- 걸어가는 방향으로 모델을 돌림
+
+			float speed = m.chasing ? MONSTER_CHASE_SPEED : MONSTER_WANDER_SPEED;
+			glm::vec3 newPos = m.pos + dir * speed * dt;
+
+			if (!maze_is_blocked(newPos) && !monster_overlaps_others(m, newPos))
+				m.pos = newPos;
+			else if (!m.chasing)
+				pick_new_wander_target(m);  //--- 배회 중 못 가는 곳이면 다른 목표를 다시 고름
+		}
 	}
 
 	void draw_monsters(Shader* shader, bool flatColor = false) {
@@ -176,13 +277,13 @@ namespace {
 			shader->setVec3("compColor", get_palette_color(get_complementary_index(m.colorIndex)));
 			switch (m.type) {
 			case MONSTER_ZOMBIE:
-				draw_zombie_textured(shader, m.pos);
+				draw_zombie_textured(shader, m.pos, m.facingDeg);
 				break;
 			case MONSTER_CRIPER:
-				draw_criper_textured(shader, m.pos);
+				draw_criper_textured(shader, m.pos, m.facingDeg);
 				break;
 			case MONSTER_ENDERMAN:
-				draw_enderman_textured(shader, m.pos);
+				draw_enderman_textured(shader, m.pos, m.facingDeg);
 				break;
 			}
 		}
@@ -286,7 +387,6 @@ namespace {
 
 
 	const float PLAYER_COLLIDE_RADIUS = 0.5f;
-	const float MONSTER_COLLIDE_RADIUS = 0.6f;
 	bool player_is_blocked(const glm::vec3& pos) {
 		if (maze_is_blocked(pos))
 			return true;
@@ -463,6 +563,7 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_c4(dt);
 	update_doors(dt);
 	update_inventory(dt);
+	update_monster_ai(dt);
 
 	bigMapOpen = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
 }

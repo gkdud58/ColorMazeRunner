@@ -471,11 +471,11 @@ void bind_texture(Shader* shader, GLuint texture) {
 
 
 // ========================= 큐브 그리는 용도 / 큐브추가 여기서 =========================
-void draw_zombie_textured(Shader* shader, glm::vec3 worldPos) {
+void draw_zombie_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 	const int PART_VERTS = 36;
 
 	glm::mat4 base = glm::translate(glm::mat4(1.0f), worldPos)
-		* glm::rotate(glm::mat4(1.0f), glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f))
+		* glm::rotate(glm::mat4(1.0f), glm::radians(facingDeg), glm::vec3(0.0f, 1.0f, 0.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(0.13f));
 
 	glBindVertexArray(zombieVao);
@@ -512,11 +512,11 @@ void draw_zombie_textured(Shader* shader, glm::vec3 worldPos) {
 }
 
 // 크리퍼
-void draw_criper_textured(Shader* shader, glm::vec3 worldPos) {
+void draw_criper_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 	const int PART_VERTS = 36;
 
 	glm::mat4 base = glm::translate(glm::mat4(1.0f), worldPos)
-		* glm::rotate(glm::mat4(1.0f), glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f))
+		* glm::rotate(glm::mat4(1.0f), glm::radians(facingDeg), glm::vec3(0.0f, 1.0f, 0.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(0.13f));
 
 	glBindVertexArray(criperVao);
@@ -525,11 +525,11 @@ void draw_criper_textured(Shader* shader, glm::vec3 worldPos) {
 }
 
 // 엔더맨
-void draw_enderman_textured(Shader* shader, glm::vec3 worldPos) {
+void draw_enderman_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 	const int PART_VERTS = 36;
 
 	glm::mat4 base = glm::translate(glm::mat4(1.0f), worldPos)
-		* glm::rotate(glm::mat4(1.0f), glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f))
+		* glm::rotate(glm::mat4(1.0f), glm::radians(facingDeg), glm::vec3(0.0f, 1.0f, 0.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(0.13f));
 
 	glBindVertexArray(endermanVao);
