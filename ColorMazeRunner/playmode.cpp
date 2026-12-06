@@ -232,6 +232,8 @@ namespace {
 	int playerHp = PLAYER_MAX_HP;
 
 	void damage_player(int amount) {
+		if (amount > 0 && playerHp > 0)
+			sound_play("Resources/player_hurt.mp3", 0.9f);  //--- 플레이어가 맞았을 때 (좀비/엔더맨 공격, 크리퍼 폭발)
 		playerHp -= amount;
 		if (playerHp < 0)
 			playerHp = 0;
