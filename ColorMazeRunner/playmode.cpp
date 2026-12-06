@@ -27,6 +27,7 @@ void update_item(float dt);
 void item_interact(const glm::vec3& playerPos);
 void draw_item(Shader* shader);
 void draw_player_head(Shader* shader, const glm::vec3& playerPos);
+void draw_monster_head(Shader* shader, const glm::vec3& monsterPos);
 void draw_textured_items(Shader* shader);
 
 void init_enemy();
@@ -84,6 +85,26 @@ namespace {
 		monsters.push_back({ MONSTER_ZOMBIE,rakkoTex, glm::vec3(10.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-20.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+
+
+		// 1구간
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-80.0f, 0.0f, 95.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-50.0f, 0.0f, 65.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-50.0f, 0.0f, 45.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-95.0f, 0.0f, 25.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 2구간
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 3구간
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 4구간
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+
 	}
 
 	void draw_monsters(Shader* shader, bool flatColor = false) {
@@ -109,6 +130,15 @@ namespace {
 				draw_enderman_textured(shader, m.pos);
 				break;
 			}
+		}
+	}
+
+	//--- 미니맵용: 죽지 않은 몬스터만 머리 마커로 표시
+	void draw_monster_heads(Shader* shader) {
+		for (const Monster& m : monsters) {
+			if (m.hp <= 0)
+				continue;
+			draw_monster_head(shader, m.pos);
 		}
 	}
 
@@ -373,6 +403,7 @@ void playmode::render()
 	draw_maze(floorShader);
 	draw_item(floorShader);
 	draw_player_head(floorShader, camera->position);
+	draw_monster_heads(floorShader);
 
 	//--- Tab을 누르고 있으면: 화면 중앙에 훨씬 큰 미니맵을 한 번 더 그려서 덮어씌움
 	if (bigMapOpen) {
@@ -390,6 +421,7 @@ void playmode::render()
 		draw_maze(floorShader);
 		draw_item(floorShader);
 		draw_player_head(floorShader, camera->position);
+		draw_monster_heads(floorShader);
 	}
 }
 

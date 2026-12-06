@@ -293,6 +293,9 @@ void init_item() {
 	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(25.0f, 0.0f, 25.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, 180.0f, false, 0.0f });
 	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(25.0f, 0.0f, 25.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, 180.0f, true, 0.0f });
 
+	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(-45.0f, 0.0f, -5.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, 0.0f, false, 0.0f });
+	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(-45.0f, 0.0f, -5.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, 0.0f, true, 0.0f });
+
 
 	headMesh = load_obj_mesh("obj/cube.obj");
 }
@@ -361,6 +364,20 @@ void draw_player_head(Shader* shader, const glm::vec3& playerPos) {
 	shader->setMat4("model", model);
 	shader->setVec3("objectColor", PLAYER_HEAD_COLOR);
 	shader->setVec3("topColor", PLAYER_HEAD_TOP_COLOR);
+	glBindVertexArray(headMesh.vao);
+	glDrawArrays(GL_TRIANGLES, 0, headMesh.vertexCount);
+}
+
+const glm::vec3 MONSTER_HEAD_COLOR = glm::vec3(0.2f, 0.6f, 0.2f);
+const glm::vec3 MONSTER_HEAD_TOP_COLOR = glm::vec3(1.0f, 1.0f, 0.0f);
+
+//--- 미니맵에 몬스터 위치를 플레이어 머리와 같은 방식(윗면만 다른 색)으로 표시
+void draw_monster_head(Shader* shader, const glm::vec3& monsterPos) {
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), monsterPos)
+		* glm::scale(glm::mat4(1.0f), glm::vec3(1.5f));
+	shader->setMat4("model", model);
+	shader->setVec3("objectColor", MONSTER_HEAD_COLOR);
+	shader->setVec3("topColor", MONSTER_HEAD_TOP_COLOR);
 	glBindVertexArray(headMesh.vao);
 	glDrawArrays(GL_TRIANGLES, 0, headMesh.vertexCount);
 }
