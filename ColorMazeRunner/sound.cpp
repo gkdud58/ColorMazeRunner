@@ -17,7 +17,36 @@ namespace {
 	const int VOICES = 24;
 	ma_sound voices[VOICES];
 	bool voiceLoaded[VOICES] = {};
+	int voiceGeneration[VOICES] = {};  //--- 슬롯이 재사용될 때마다 올려서, sound_stop이 다른 소리를 끄는 걸 막음
 	int nextVoice = 0;
+
+	SoundHandle playInternal(const char* path, float volume, float pitch)
+	{
+		SoundHandle h;
+		if (!engineReady) return h;
+
+		int i = nextVoice;
+		ma_sound& s = voices[i];
+		if (voiceLoaded[i]) ma_sound_uninit(&s);
+		voiceLoaded[i] = false;
+
+		//--- DECODE: 파일을 메모리에 풀어 둠. 같은 파일은 엔진이 캐시해서 재사용함
+		if (ma_sound_init_from_file(&engine, path, MA_SOUND_FLAG_DECODE, NULL, NULL, &s) != MA_SUCCESS) {
+			printf("[sound] 파일을 못 읽음: %s\n", path);
+			return h;
+		}
+		voiceLoaded[i] = true;
+		ma_sound_set_volume(&s, volume);
+		ma_sound_set_pitch(&s, pitch);
+		ma_sound_start(&s);
+
+		voiceGeneration[i]++;
+		h.index = i;
+		h.generation = voiceGeneration[i];
+
+		nextVoice = (i + 1) % VOICES;
+		return h;
+	}
 }
 
 bool sound_init()
@@ -40,24 +69,22 @@ void sound_shutdown()
 	engineReady = false;
 }
 
-void sound_play(const char* path, float volume)
+void sound_play(const char* path, float volume, float pitch)
 {
-	if (!engineReady) return;
+	playInternal(path, volume, pitch);
+}
 
-	ma_sound& s = voices[nextVoice];
-	if (voiceLoaded[nextVoice]) ma_sound_uninit(&s);
-	voiceLoaded[nextVoice] = false;
+SoundHandle sound_play_handle(const char* path, float volume, float pitch)
+{
+	return playInternal(path, volume, pitch);
+}
 
-	//--- DECODE: 파일을 메모리에 풀어 둠. 같은 파일은 엔진이 캐시해서 재사용함
-	if (ma_sound_init_from_file(&engine, path, MA_SOUND_FLAG_DECODE, NULL, NULL, &s) != MA_SUCCESS) {
-		printf("[sound] 파일을 못 읽음: %s\n", path);
-		return;
-	}
-	voiceLoaded[nextVoice] = true;
-	ma_sound_set_volume(&s, volume);
-	ma_sound_start(&s);
-
-	nextVoice = (nextVoice + 1) % VOICES;
+void sound_stop(SoundHandle handle)
+{
+	if (!engineReady || handle.index < 0) return;
+	if (!voiceLoaded[handle.index] || voiceGeneration[handle.index] != handle.generation)
+		return;  //--- 그 사이 슬롯이 다른 소리로 재사용됐으면 끄지 않음
+	ma_sound_stop(&voices[handle.index]);
 }
 
 void sound_play_range(const char* path, float startSec, float endSec, float volume)

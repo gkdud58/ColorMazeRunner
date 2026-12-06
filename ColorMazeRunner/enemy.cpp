@@ -511,6 +511,16 @@ void draw_zombie_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 	glDrawArrays(GL_TRIANGLES, PART_VERTS * 5, PART_VERTS);
 }
 
+//--- pivot을 기준으로 X축으로 swing도만큼 회전시키는 다리 하나 그리기 (다리 윗부분 = 엉덩이 관절)
+void drawLegPart(Shader* shader, GLuint vao, const glm::mat4& base, int partIndex, int partVerts, glm::vec3 pivot, float swingDeg) {
+	glm::mat4 legXform = glm::translate(glm::mat4(1.0f), pivot)
+		* glm::rotate(glm::mat4(1.0f), glm::radians(swingDeg), glm::vec3(1.0f, 0.0f, 0.0f))
+		* glm::translate(glm::mat4(1.0f), -pivot);
+	shader->setMat4("modelTransform", base * legXform);
+	glBindVertexArray(vao);
+	glDrawArrays(GL_TRIANGLES, partVerts * partIndex, partVerts);
+}
+
 // 크리퍼
 void draw_criper_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 	const int PART_VERTS = 36;
@@ -519,9 +529,18 @@ void draw_criper_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 		* glm::rotate(glm::mat4(1.0f), glm::radians(facingDeg), glm::vec3(0.0f, 1.0f, 0.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(0.13f));
 
+	//--- 머리 + 몸통
 	glBindVertexArray(criperVao);
 	shader->setMat4("modelTransform", base);
-	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 6);  // 머리+몸통+다리4
+	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 2);
+
+	//--- 다리 4개: 사족보행처럼 대각선으로 마주보는 다리끼리 같이 움직임
+	//--- 다리 중심(로컬): 1=(2.5,3,2.5) 뒤오른, 2=(-2.5,3,2.5) 뒤왼, 3=(2.5,3,-2.5) 앞오른, 4=(-2.5,3,-2.5) 앞왼 (다리 윗부분 y=6이 엉덩이)
+	float legSwing = sin((float)glfwGetTime() * 4.0f) * 18.0f;  //--- 회전각 줄임 (기존 30도)
+	drawLegPart(shader, criperVao, base, 2, PART_VERTS, glm::vec3(2.5f, 6.0f, 2.5f), -legSwing);   // 뒤오른다리
+	drawLegPart(shader, criperVao, base, 3, PART_VERTS, glm::vec3(-2.5f, 6.0f, 2.5f), legSwing);   // 뒤왼다리
+	drawLegPart(shader, criperVao, base, 4, PART_VERTS, glm::vec3(2.5f, 6.0f, -2.5f), legSwing);   // 앞오른다리
+	drawLegPart(shader, criperVao, base, 5, PART_VERTS, glm::vec3(-2.5f, 6.0f, -2.5f), -legSwing); // 앞왼다리
 }
 
 // 엔더맨
@@ -532,7 +551,16 @@ void draw_enderman_textured(Shader* shader, glm::vec3 worldPos, float facingDeg)
 		* glm::rotate(glm::mat4(1.0f), glm::radians(facingDeg), glm::vec3(0.0f, 1.0f, 0.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(0.13f));
 
+	//--- 머리 + 몸통 (고정)
 	glBindVertexArray(endermanVao);
 	shader->setMat4("modelTransform", base);
-	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 6);  // 머리+몸통+팔2+다리2
+	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 2);
+
+	//--- 팔다리: 좀비처럼 같은 쪽끼리 번갈아 움직이고, 팔은 같은 쪽 다리와 반대 방향으로 움직임
+	//--- 팔 윗부분(어깨) y=42, 다리 윗부분(엉덩이) y=30
+	float legSwing = sin((float)glfwGetTime() * 4.0f) * 18.0f;  //--- 회전각 줄임 (기존 30도)
+	drawLegPart(shader, endermanVao, base, 2, PART_VERTS, glm::vec3(-5.0f, 42.0f, 0.0f), -legSwing);  // 오른팔 (오른다리랑 반대)
+	drawLegPart(shader, endermanVao, base, 3, PART_VERTS, glm::vec3(5.0f, 42.0f, 0.0f), legSwing);    // 왼팔 (왼다리랑 반대)
+	drawLegPart(shader, endermanVao, base, 4, PART_VERTS, glm::vec3(-2.0f, 30.0f, 0.0f), legSwing);   // 오른다리
+	drawLegPart(shader, endermanVao, base, 5, PART_VERTS, glm::vec3(2.0f, 30.0f, 0.0f), -legSwing);   // 왼다리
 }

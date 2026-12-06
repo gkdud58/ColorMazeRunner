@@ -15,6 +15,7 @@
 #include "c4.h"
 #include "inventory.h"
 #include "door.h"
+#include "sound.h"
 #include <cmath>
 
 #include "scope.h"
@@ -89,6 +90,12 @@ namespace {
 		bool chasing = false;   //--- 플레이어를 한 번이라도 봤으면 true, 이후로는 계속 따라다님
 		float facingDeg = 180.0f;  //--- 지금 걷고 있는 방향으로 모델을 돌려서 보여줌
 		bool stationary = false;  //--- true면 AI 없이 그 자리에 가만히 있음 (연습용 허수아비)
+
+		float attackCooldown = 0.0f;   //--- 좀비/엔더맨: 다음 공격까지 남은 시간
+		float fuseTimer = 0.0f;        //--- 크리퍼: 플레이어 근처에서 서 있은 시간 (터지기까지)
+		SoundHandle fuseSoundHandle;   //--- 크리퍼: 번쩍거리는 중 나는 소리 (취소되면 끊어야 함)
+		float zombieSoundTimer = 0.0f; //--- 좀비: 다음 zombie_sound까지 남은 시간
+		bool hitSoundPlayed = false;   //--- 엔더맨: enderman_sound를 이미 냈는지 (처음 맞았을 때 한 번만)
 	};
 
 	std::vector<Monster> monsters;
@@ -183,6 +190,7 @@ namespace {
 			m.homePos = m.pos;
 			m.wanderTarget = m.pos;
 			m.chasing = false;
+			m.zombieSoundTimer = 1.0f + 4.0f * (rand() / (float)RAND_MAX);  //--- 다 같이 동시에 안 울도록 시작 시점을 조금씩 다르게
 		}
 	}
 
@@ -194,6 +202,30 @@ namespace {
 	const float MONSTER_REACH_DIST = 1.0f;      //--- 배회 목표 지점에 도착했다고 볼 거리
 	const float LOS_STEP = 0.5f;                //--- 시야 검사: 이 거리씩 나눠서 벽에 걸리는지 봄
 	const float MONSTER_COLLIDE_RADIUS = 0.6f;
+
+	const float MONSTER_ATTACK_RANGE = 1.8f;      //--- 좀비/엔더맨이 이 거리 안이면 때림
+	const float MONSTER_ATTACK_COOLDOWN = 1.0f;   //--- 한 번 때리고 다시 때리기까지 걸리는 시간(초)
+	const int MONSTER_ATTACK_DAMAGE = 5;          //--- 한 번 맞으면 깎이는 플레이어 체력
+
+	const float CREEPER_EXPLODE_RANGE = 5.0f;     //--- 이 거리까지 다가오면 멈춰서 터질 준비(퓨즈)를 시작함
+	const float CREEPER_FUSE_TIME = 1.2f;         //--- 퓨즈가 다 타면(초) 터짐
+	const float CREEPER_EXPLOSION_RADIUS = 7.0f;  //--- 이 안에 플레이어가 있으면 폭발 피해를 입음
+	const int CREEPER_EXPLOSION_DAMAGE = 35;
+	const float CREEPER_FLASH_SPEED = 12.0f;      //--- 퓨즈 중 하얗게 깜빡거리는 속도
+	const float CREEPER_EXPLOSION_SOUND_SPEED = 1.6f;  //--- creeper_explosion.mp3가 너무 느리게 들려서 빠르게 재생
+
+	const float ZOMBIE_SOUND_RANGE = 20.0f;       //--- 이 거리 안이면 zombie_sound가 들림
+	const float ZOMBIE_SOUND_MIN_GAP = 3.0f;
+	const float ZOMBIE_SOUND_MAX_GAP = 7.0f;
+
+	const int PLAYER_MAX_HP = 100;
+	int playerHp = PLAYER_MAX_HP;
+
+	void damage_player(int amount) {
+		playerHp -= amount;
+		if (playerHp < 0)
+			playerHp = 0;
+	}
 
 	float randRangeMonster(float a, float b) {
 		return a + (b - a) * (rand() / (float)RAND_MAX);
@@ -241,14 +273,154 @@ namespace {
 		return false;
 	}
 
+	//--- 크리퍼가 터질 때 하얀 원 여러 개가 빌보드(항상 카메라를 보는 사각형)로 퍼지는 연출 =====
+	struct ExplosionParticle { glm::vec3 pos, vel; float t, life, size; };
+	std::vector<ExplosionParticle> explosionParticles;
+
+	GLuint explosionCircleVao = 0, explosionCircleVbo = 0;
+	int explosionCircleVertCount = 0;
+
+	const int EXPLOSION_PARTICLE_COUNT = 10;
+	const float EXPLOSION_PARTICLE_LIFE = 0.5f;     //--- 이 시간(초) 동안 작아지며 사라짐
+	const float EXPLOSION_PARTICLE_SIZE = 1.0f;     //--- 처음 반지름
+	const float EXPLOSION_PARTICLE_SPEED_MIN = 3.0f;
+	const float EXPLOSION_PARTICLE_SPEED_MAX = 8.0f;
+
+	//--- 로컬 XY 평면에 있는 원판 하나 (billboard로 세워서 카메라를 보게 함)
+	void init_explosion_particles() {
+		const int SEGMENTS = 16;
+		std::vector<float> d;
+		auto pushVert = [&d](float x, float y) {
+			d.push_back(x); d.push_back(y); d.push_back(0.0f);
+			d.push_back(0.0f); d.push_back(0.0f); d.push_back(1.0f);
+			};
+		const float PI = 3.14159265f;
+		for (int i = 0; i < SEGMENTS; i++) {
+			float a0 = 2.0f * PI * i / SEGMENTS;
+			float a1 = 2.0f * PI * (i + 1) / SEGMENTS;
+			pushVert(0.0f, 0.0f);
+			pushVert(cos(a0), sin(a0));
+			pushVert(cos(a1), sin(a1));
+		}
+		explosionCircleVertCount = (int)(d.size() / 6);
+
+		glGenVertexArrays(1, &explosionCircleVao);
+		glBindVertexArray(explosionCircleVao);
+		glGenBuffers(1, &explosionCircleVbo);
+		glBindBuffer(GL_ARRAY_BUFFER, explosionCircleVbo);
+		glBufferData(GL_ARRAY_BUFFER, d.size() * sizeof(float), d.data(), GL_STATIC_DRAW);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+		glEnableVertexAttribArray(1);
+	}
+
+	void spawn_creeper_explosion(const glm::vec3& center) {
+		glm::vec3 c = center + glm::vec3(0.0f, 1.5f, 0.0f);
+		for (int i = 0; i < EXPLOSION_PARTICLE_COUNT; i++) {
+			float ang = randRangeMonster(0.0f, 6.2831853f);
+			glm::vec3 dir = glm::normalize(glm::vec3(cosf(ang), randRangeMonster(0.2f, 1.0f), sinf(ang)));
+			float speed = randRangeMonster(EXPLOSION_PARTICLE_SPEED_MIN, EXPLOSION_PARTICLE_SPEED_MAX);
+			float life = EXPLOSION_PARTICLE_LIFE * randRangeMonster(0.7f, 1.3f);
+			float size = EXPLOSION_PARTICLE_SIZE * randRangeMonster(0.7f, 1.3f);
+			explosionParticles.push_back({ c, dir * speed, 0.0f, life, size });
+		}
+	}
+
+	void update_explosion_particles(float dt) {
+		for (size_t i = 0; i < explosionParticles.size();) {
+			ExplosionParticle& p = explosionParticles[i];
+			p.t += dt;
+			if (p.t >= p.life) {
+				explosionParticles.erase(explosionParticles.begin() + i);
+				continue;
+			}
+			p.pos += p.vel * dt;
+			p.vel *= (1.0f - fminf(3.0f * dt, 1.0f));  //--- 점점 느려짐
+			i++;
+		}
+	}
+
+	void draw_explosion_particles(Shader* shader) {
+		if (explosionParticles.empty())
+			return;
+
+		shader->setBool("unlit", true);
+		glm::vec3 right = camera->right();
+		glm::vec3 up(0.0f, 1.0f, 0.0f);
+
+		glBindVertexArray(explosionCircleVao);
+		for (const ExplosionParticle& p : explosionParticles) {
+			float k = p.t / p.life;
+			float r = p.size * (1.0f - k);  //--- 시간이 지날수록 작아지며 사라짐
+			if (r < 0.01f)
+				continue;
+
+			glm::mat4 model(1.0f);
+			model[0] = glm::vec4(right * r, 0.0f);
+			model[1] = glm::vec4(up * r, 0.0f);
+			model[2] = glm::vec4(glm::cross(right, up), 0.0f);
+			model[3] = glm::vec4(p.pos, 1.0f);
+
+			shader->setMat4("model", model);
+			shader->setVec3("objectColor", glm::vec3(1.0f));
+			shader->setVec3("topColor", glm::vec3(1.0f));
+			glDrawArrays(GL_TRIANGLES, 0, explosionCircleVertCount);
+		}
+		shader->setBool("unlit", false);
+	}
+
 	//--- 플레이어를 봤으면 계속 쫓아오고, 못 봤으면 자기 출발 위치 주변을 랜덤하게 돌아다님
 	void update_monster_ai(float dt) {
 		for (Monster& m : monsters) {
-			if (m.hp <= 0 || m.stationary)
+			if (m.hp <= 0)
 				continue;
+
+			if (m.attackCooldown > 0.0f)
+				m.attackCooldown -= dt;
+
+			glm::vec3 toPlayerFlat = camera->position - m.pos;
+			toPlayerFlat.y = 0.0f;
+			float distToPlayer = glm::length(toPlayerFlat);
+
+			//--- 좀비는 맞았든 안 맞았든, 근처에 플레이어가 있으면 계속 소리를 냄
+			if (m.type == MONSTER_ZOMBIE && distToPlayer <= ZOMBIE_SOUND_RANGE) {
+				m.zombieSoundTimer -= dt;
+				if (m.zombieSoundTimer <= 0.0f) {
+					sound_play("Resources/zombie_sound.mp3", 0.6f);
+					m.zombieSoundTimer = randRangeMonster(ZOMBIE_SOUND_MIN_GAP, ZOMBIE_SOUND_MAX_GAP);
+				}
+			}
+
+			if (m.stationary)
+				continue;  //--- 연습용 허수아비는 소리만 내고 쫓아오거나 때리거나 터지진 않음
 
 			if (!m.chasing && monster_sees_player(m.pos))
 				m.chasing = true;
+
+			//--- 크리퍼: 마인크래프트처럼 플레이어 근처에 서면 멈춰서 터질 준비를 함
+			if (m.type == MONSTER_CRIPER) {
+				if (m.chasing && distToPlayer <= CREEPER_EXPLODE_RANGE) {
+					if (distToPlayer > 0.001f) {
+						glm::vec3 dir = toPlayerFlat / distToPlayer;
+						m.facingDeg = glm::degrees(atan2(-dir.x, -dir.z));
+					}
+					bool justStartedFuse = m.fuseTimer <= 0.0f;
+					m.fuseTimer += dt;
+					if (justStartedFuse)  //--- 번쩍거리기 시작하는 순간부터 소리가 남 (앞부분: 준비, 뒷부분: 터지는 소리)
+						m.fuseSoundHandle = sound_play_handle("Resources/creeper_explosion.mp3", 1.0f, CREEPER_EXPLOSION_SOUND_SPEED);
+					if (m.fuseTimer >= CREEPER_FUSE_TIME) {
+						spawn_creeper_explosion(m.pos);
+						if (distToPlayer <= CREEPER_EXPLOSION_RADIUS)
+							damage_player(CREEPER_EXPLOSION_DAMAGE);
+						m.hp = 0;  //--- 터지고 나면 죽음
+					}
+					continue;
+				}
+				if (m.fuseTimer > 0.0f)  //--- 터지기 전에 범위를 벗어나서 취소되면, 소리도 "터지는" 부분까지 가기 전에 끊음
+					sound_stop(m.fuseSoundHandle);
+				m.fuseTimer = 0.0f;  //--- 범위 밖으로 나가면 퓨즈 취소 (마인크래프트처럼)
+			}
 
 			glm::vec3 target = m.chasing ? camera->position : m.wanderTarget;
 
@@ -266,6 +438,16 @@ namespace {
 
 			glm::vec3 dir = toTarget / dist;
 			m.facingDeg = glm::degrees(atan2(-dir.x, -dir.z));  //--- 걸어가는 방향으로 모델을 돌림
+
+			//--- 좀비/엔더맨: 플레이어한테 붙으면 다가가는 대신 때림
+			if (m.chasing && (m.type == MONSTER_ZOMBIE || m.type == MONSTER_ENDERMAN) && dist <= MONSTER_ATTACK_RANGE) {
+				if (m.attackCooldown <= 0.0f) {
+					damage_player(MONSTER_ATTACK_DAMAGE);
+					sound_play("Resources/monster_hit_sound.mp3", 0.8f);
+					m.attackCooldown = MONSTER_ATTACK_COOLDOWN;
+				}
+				continue;
+			}
 
 			float speed = m.chasing ? MONSTER_CHASE_SPEED : MONSTER_WANDER_SPEED;
 			glm::vec3 newPos = m.pos + dir * speed * dt;
@@ -286,8 +468,12 @@ namespace {
 			if (m.hp <= 0)
 				continue;
 
+			//--- 크리퍼가 터지기 전(퓨즈 중)이면 하얗게 깜빡거림
+			bool flashWhite = m.type == MONSTER_CRIPER && m.fuseTimer > 0.0f
+				&& sinf((float)glfwGetTime() * CREEPER_FLASH_SPEED) > 0.0f;
+
 			bind_texture(shader, m.texture);
-			shader->setVec3("tintColor", get_palette_color(m.colorIndex));
+			shader->setVec3("tintColor", flashWhite ? glm::vec3(1.0f) : get_palette_color(m.colorIndex));
 			shader->setVec3("compColor", get_palette_color(get_complementary_index(m.colorIndex)));
 			switch (m.type) {
 			case MONSTER_ZOMBIE:
@@ -605,6 +791,11 @@ bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex) {
 				bool head = y >= shape.headBottom - radius
 					&& fabsf(dx) < shape.headHalf + radius && fabsf(dz) < shape.headHalf + radius;
 				m.hp -= head ? HEADSHOT_DAMAGE : BODY_DAMAGE;
+
+				if (m.type == MONSTER_ENDERMAN && !m.hitSoundPlayed) {
+					sound_play("Resources/enderman_sound.mp3", 0.8f);
+					m.hitSoundPlayed = true;
+				}
 			}
 
 			return true;
@@ -672,6 +863,7 @@ void playmode::init()
 	init_inventory();
 	init_doors();
 	init_minimap_mask();
+	init_explosion_particles();
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
@@ -704,6 +896,7 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_doors(dt);
 	update_inventory(dt);
 	update_monster_ai(dt);
+	update_explosion_particles(dt);
 
 	bigMapOpen = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
 }
@@ -746,6 +939,7 @@ void playmode::render()
 	draw_health_bars(view, proj);
 
 	floorShader->use();
+	draw_explosion_particles(floorShader);  //--- 크리퍼가 터질 때 하얀 원 billboard 연출
 	draw_bullets(floorShader);
 	draw_gun(floorShader, camera);
 	draw_crosshair(floorShader, width, height);
