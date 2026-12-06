@@ -229,7 +229,6 @@ namespace {
 		b.vel = glm::vec3(0.0f);
 		b.timer = C4_FUSE_TIME;
 		b.beepTimer = 0.0f;
-		sound_play("Resources/c4_place.wav", 0.8f);  //--- 철썩 붙는 소리
 	}
 
 	//--- 날아가는 C4를 한 조각(STEP) 움직이고, 몬스터 -> 벽 -> 바닥 순으로 닿았는지 확인

@@ -1,4 +1,5 @@
 ﻿#include "Shader.h"
+#include "door.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -347,7 +348,7 @@ bool maze_is_blocked(const glm::vec3& pos) {
 		if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS)
 			return true;
 	}
-	return false;
+	return door_blocked_xz(pos, PLAYER_RADIUS);  //--- 닫힌 문도 벽처럼
 }
 
 //--- 작은 공(총알 등)이 벽에 닿았는지: 3D로 검사 (벽 높이도 봄)
@@ -359,7 +360,8 @@ bool maze_blocked_at(const glm::vec3& pos, float radius) {
 		if (glm::dot(d, d) < radius * radius)
 			return true;
 	}
-	return false;
+	glm::vec3 hp, hn;
+	return door_hit_point(pos, radius, hp, hn);  //--- 닫힌 문도 벽처럼
 }
 
 //--- 총알이 벽에 닿은 정확한 위치(hitPoint)와 벽이 바라보는 방향(hitNormal)을 구한다. 데칼 찍을 때 씀.
@@ -379,7 +381,7 @@ bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint
 			return true;
 		}
 	}
-	return false;
+	return door_hit_point(pos, radius, outPoint, outNormal);  //--- 닫힌 문에도 물감이 묻음
 }
 
 

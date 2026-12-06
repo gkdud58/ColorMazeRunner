@@ -14,6 +14,7 @@
 #include "paint.h"
 #include "c4.h"
 #include "inventory.h"
+#include "door.h"
 
 #include "scope.h"
 
@@ -261,6 +262,7 @@ namespace {
 		floorShader->setInt("unlit", 0);
 
 		draw_maze(floorShader);
+		draw_doors(floorShader);
 		draw_decals(floorShader);
 		draw_item(floorShader);
 		draw_textured_items(floorShader);
@@ -355,6 +357,7 @@ void playmode::init()
 	init_health_bar();
 	init_c4();
 	init_inventory();
+	init_doors();
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
@@ -384,6 +387,7 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_bullets(window, camera, dt);
 	update_item(dt);
 	update_c4(dt);
+	update_doors(dt);
 
 	bigMapOpen = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
 }
@@ -409,6 +413,7 @@ void playmode::render()
 	floorShader->setInt("unlit", 0);
 
 	draw_maze(floorShader);
+	draw_doors(floorShader);
 	draw_decals(floorShader);
 
 	draw_item(floorShader);
@@ -450,6 +455,7 @@ void playmode::render()
 	floorShader->setInt("unlit", 1);
 
 	draw_maze(floorShader);
+	draw_doors(floorShader);
 	draw_item(floorShader);
 	draw_player_head(floorShader, camera->position);
 	draw_monster_heads(floorShader);
@@ -468,6 +474,7 @@ void playmode::render()
 		floorShader->setInt("unlit", 1);
 
 		draw_maze(floorShader);
+		draw_doors(floorShader);
 		draw_item(floorShader);
 		draw_player_head(floorShader, camera->position);
 		draw_monster_heads(floorShader);
@@ -482,7 +489,8 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 	if (key == GLFW_KEY_M)
 		camera->toggleAdminMode();
 
-	if (key == GLFW_KEY_E)
+	//--- E: 문 앞이면 문 (열쇠로 열기), 아니면 상자
+	if (key == GLFW_KEY_E && !door_interact(camera->position))
 		item_interact(camera->position);
 
 	//--- 아이템 창: 1~5로 칸 고르기, G로 고른 아이템 사용
