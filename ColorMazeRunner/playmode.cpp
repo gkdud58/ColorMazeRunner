@@ -96,18 +96,69 @@ namespace {
 		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-50.0f, 0.0f, 65.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-50.0f, 0.0f, 45.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-95.0f, 0.0f, 25.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 1구간 아이템 앞/ 크리퍼1, 좀비3
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(-45.0f, 0.0f, 0.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-43.0f, 0.0f, 1.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-47.0f, 0.0f, 1.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-45.0f, 0.0f, 3.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-65.0f, 0.0f, 25.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-15.0f, 0.0f, -15.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-5.0f, 0.0f, -45.0f), randomColorIndex(), MONSTER_MAX_HP });
+		
 		// 2구간
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-5.0f, 0.0f, 50.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 크리퍼2, 좀비3
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(14.0f, 0.0f, 24.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(17.0f, 0.0f, 26.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(13.0f, 0.0f, 27.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(16.0f, 0.0f, 23.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(18.0f, 0.0f, 25.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 문앞
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(25.0f, 0.0f, 95.0f), randomColorIndex(), MONSTER_MAX_HP });
+		
 		// 3구간
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(94.0f, 0.0f, 24.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(96.0f, 0.0f, 26.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 좀비2 엔더맨1
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(43.0f, 0.0f, 9.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(47.0f, 0.0f, 9.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(45.0f, 0.0f, 12.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(14.0f, 0.0f, -46.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(16.0f, 0.0f, -44.0f), randomColorIndex(), MONSTER_MAX_HP });
+
+		// 좀비1, 엔더맨1, 크리퍼2
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(33.0f, 0.0f, -35.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(37.0f, 0.0f, -35.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(35.0f, 0.0f, -33.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(35.0f, 0.0f, -37.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 좀비1, 엔더맨1
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(63.0f, 0.0f, -25.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(67.0f, 0.0f, -25.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 엔더맨3
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(53.0f, 0.0f, -53.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(55.0f, 0.0f, -55.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(57.0f, 0.0f, -57.0f), randomColorIndex(), MONSTER_MAX_HP });
+
+		// 좀비1, 엔더맨1
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-85.0f, 0.0f, -75.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(-83.0f, 0.0f, -73.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 좀비1, 엔더맨1
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-70.0f, 0.0f, -95.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(-68.0f, 0.0f, -93.0f), randomColorIndex(), MONSTER_MAX_HP });
+
+		// 좀비2 엔더맨2, 크리퍼1
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-57.0f, 0.0f, -53.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-53.0f, 0.0f, -57.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(-55.0f, 0.0f, -53.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(-55.0f, 0.0f, -57.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(-55.0f, 0.0f, -55.0f), randomColorIndex(), MONSTER_MAX_HP });
+		// 엔더맨2, 크리퍼2
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(-87.0f, 0.0f, -13.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN,endermanTex, glm::vec3(-83.0f, 0.0f, -13.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(-87.0f, 0.0f, -17.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(-83.0f, 0.0f, -17.0f), randomColorIndex(), MONSTER_MAX_HP });
+
 		// 4구간
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 
 	}
 
