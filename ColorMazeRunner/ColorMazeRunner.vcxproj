@@ -157,6 +157,7 @@
     <ClCompile Include="camera.cpp" />
     <ClCompile Include="door.cpp" />
     <ClCompile Include="portal.cpp" />
+    <ClCompile Include="ending.cpp" />
     <ClCompile Include="enemy.cpp" />
     <ClCompile Include="gamemode.cpp" />
     <ClCompile Include="game_framework.cpp" />
@@ -179,6 +180,7 @@
     <ClInclude Include="camera.h" />
     <ClInclude Include="door.h" />
     <ClInclude Include="portal.h" />
+    <ClInclude Include="ending.h" />
     <ClInclude Include="gamemode.h" />
     <ClInclude Include="game_framework.h" />
     <ClInclude Include="gun.h" />

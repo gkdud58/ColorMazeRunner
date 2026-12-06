@@ -16,6 +16,7 @@
 #include "inventory.h"
 #include "door.h"
 #include "portal.h"
+#include "ending.h"
 #include "sound.h"
 #include <cmath>
 
@@ -955,6 +956,7 @@ void playmode::init()
 	init_inventory();
 	init_doors();
 	init_portals();
+	init_ending();
 	init_minimap_mask();
 	init_explosion_particles();
 
@@ -990,6 +992,10 @@ void playmode::update(GLFWwindow* window, float dt)
 	if (introState != INTRO_DONE)
 		return;
 
+	//--- 출구로 나가면 엔딩: 카메라는 엔딩이 움직이고, 조작/몬스터는 멈춤
+	if (update_ending(dt, camera))
+		return;
+
 	camera->processKeyboard(window, dt);
 	update_gun(window, camera, dt);
 	update_palette(window, dt);
@@ -1018,6 +1024,8 @@ void playmode::render()
 	glm::mat4 proj;
 	if (introState == INTRO_DONE) {
 		proj = camera->projectionMatrix((float)width / (float)height);
+		if (ending_active())
+			proj = ending_projection((float)width / (float)height);  //--- 엔딩: 높이 올라가도 미로가 보이게 멀리까지
 	}
 	else {
 		//--- 타이틀씬은 직각투영(원근감 없이)으로 봄
@@ -1039,7 +1047,7 @@ void playmode::render()
 	floorShader->setVec2("fogMin2", glm::vec2(20.0f, 20.0f));
 	floorShader->setVec2("fogMax2", glm::vec2(110.0f, 110.0f));
 	floorShader->setFloat("fogMargin", 15.0f);
-	floorShader->setFloat("fogDensity", fog_density);
+	floorShader->setFloat("fogDensity", fog_density * ending_fog_scale());  //--- 엔딩 때는 안개를 걷음
 
 	floorShader->setVec3("lightColor", lightColor);
 	floorShader->setVec3("viewPos", camera->position);
@@ -1071,8 +1079,8 @@ void playmode::render()
 	draw_explosion_particles(floorShader);  //--- 크리퍼가 터질 때 하얀 원 billboard 연출
 	draw_bullets(floorShader);
 
-	//--- 타이틀씬 중엔 총/크로스헤어/팔레트/인벤토리/미니맵 다 숨김 (사인 보여주는 중)
-	if (introState == INTRO_DONE) {
+	//--- 타이틀씬 중엔 총/크로스헤어/팔레트/인벤토리/미니맵 다 숨김 (사인 보여주는 중). 엔딩 중에도 숨김
+	if (introState == INTRO_DONE && !ending_active()) {
 		draw_gun(floorShader, camera);
 		draw_crosshair(floorShader, width, height);
 		draw_palette(floorShader, width, height);
@@ -1085,7 +1093,7 @@ void playmode::render()
 		update_minimap_mask();  //--- 플레이어 주변을 방문한 곳으로 표시 (미니맵 안개용)
 	}
 
-	if (introState == INTRO_DONE) {
+	if (introState == INTRO_DONE && !ending_active()) {
 		floorShader->use();
 		glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
 		glm::mat4 top_proj = glm::ortho(-110.0f, 110.0f, -110.0f, 110.0f, 0.1f, 300.0f);
@@ -1130,6 +1138,7 @@ void playmode::render()
 		}
 	}
 
+	draw_ending(floorShader, width, height);  //--- 엔딩: 미로를 다 내려다보면 CLEAR와 클리어 시간
 }
 
 void playmode::KeyCallback(GLFWwindow* window, int key, int action)
@@ -1142,6 +1151,9 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 		introState = INTRO_DONE;
 		return;
 	}
+
+	if (ending_active())
+		return;  //--- 엔딩 중엔 조작 막음
 
 	if (key == GLFW_KEY_M) {
 		camera->toggleAdminMode();
@@ -1162,8 +1174,8 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 
 void playmode::onMouseMove(GLFWwindow* window, double xpos, double ypos)
 {
-	if (introState != INTRO_DONE)
-		return;  //--- 타이틀씬 중엔 마우스로 시점이 안 돌아가게
+	if (introState != INTRO_DONE || ending_active())
+		return;  //--- 타이틀씬/엔딩 중엔 마우스로 시점이 안 돌아가게
 
 	//--- F를 눌러 팔레트가 열려 있으면: 마우스는 시점 회전이 아니라 색 고르는 방향으로 씀
 	if (is_palette_open())
