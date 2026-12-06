@@ -12,6 +12,7 @@
 #include "palette.h"
 #include "bullet.h"
 #include "paint.h"
+#include "c4.h"
 
 #include "scope.h"
 
@@ -262,6 +263,7 @@ namespace {
 		draw_decals(floorShader);
 		draw_item(floorShader);
 		draw_textured_items(floorShader);
+		draw_c4_world(floorShader);
 
 		enemyTexShader->use();
 		enemyTexShader->setMat4("viewTransform", view);
@@ -295,6 +297,47 @@ bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex) {
 	return false;
 }
 
+//--- C4 폭발: 반경 안 몬스터는 색 상관없이 피해 (가까울수록 큼, 끝에서는 절반)
+void monster_explosion(const glm::vec3& center, float radius, int damage) {
+	for (Monster& m : monsters) {
+		if (m.hp <= 0)
+			continue;
+		float dx = m.pos.x - center.x;
+		float dz = m.pos.z - center.z;
+		float dist = sqrtf(dx * dx + dz * dz);
+		if (dist > radius)
+			continue;
+		float falloff = 1.0f - 0.5f * (dist / radius);
+		m.hp -= (int)(damage * falloff);
+	}
+}
+
+//--- C4가 날아가다 몬스터에 닿았는지 (닿은 몬스터 번호, 없으면 -1)
+const float MONSTER_BODY_HEIGHT = 2.4f;  //--- 몬스터 키 (발밑 pos.y부터)
+int monster_at(const glm::vec3& pos, float radius) {
+	for (size_t i = 0; i < monsters.size(); i++) {
+		const Monster& m = monsters[i];
+		if (m.hp <= 0)
+			continue;
+		if (pos.y < m.pos.y - radius || pos.y > m.pos.y + MONSTER_BODY_HEIGHT + radius)
+			continue;
+		float dx = pos.x - m.pos.x;
+		float dz = pos.z - m.pos.z;
+		float minDist = radius + MONSTER_COLLIDE_RADIUS;
+		if (dx * dx + dz * dz < minDist * minDist)
+			return (int)i;
+	}
+	return -1;
+}
+
+//--- 몬스터 위치 (C4가 붙어서 따라다닐 때). 죽었거나 없는 번호면 false
+bool monster_position(int index, glm::vec3& outPos) {
+	if (index < 0 || index >= (int)monsters.size() || monsters[index].hp <= 0)
+		return false;
+	outPos = monsters[index].pos;
+	return true;
+}
+
 void playmode::init()
 {
 	floorShader = new Shader("light_vertex.glsl", "light_fragment.glsl");
@@ -309,6 +352,7 @@ void playmode::init()
 	init_bullets();
 	init_decals();
 	init_health_bar();
+	init_c4();
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
@@ -337,6 +381,7 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_palette(window, dt);
 	update_bullets(window, camera, dt);
 	update_item(dt);
+	update_c4(dt);
 
 	bigMapOpen = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
 }
@@ -366,6 +411,7 @@ void playmode::render()
 
 	draw_item(floorShader);
 	draw_textured_items(floorShader);
+	draw_c4_world(floorShader);
 
 	enemyTexShader->use();
 	enemyTexShader->setMat4("viewTransform", view);
@@ -381,6 +427,7 @@ void playmode::render()
 	draw_gun(floorShader, camera);
 	draw_crosshair(floorShader, width, height);
 	draw_palette(floorShader, width, height);
+	draw_c4_hud(floorShader, width, height);
 
 	float aimAmount = gun_aim_amount();
 	if (aimAmount > 0.01f)
@@ -435,6 +482,9 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 
 	if (key == GLFW_KEY_E)
 		item_interact(camera->position);
+
+	if (key == GLFW_KEY_G)
+		c4_throw(camera->position, camera->front());
 }
 
 void playmode::onMouseMove(GLFWwindow* window, double xpos, double ypos)

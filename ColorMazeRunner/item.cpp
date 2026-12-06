@@ -1,6 +1,7 @@
 ﻿#include "Shader.h"
 #include "stb_image.h"
 #include "sound.h"
+#include "c4.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -150,6 +151,54 @@ namespace {
 	Mesh headMesh;
 
 	const float LID_SOUND_SPLIT = 1.5f;  //--- boxsound.mp3에서 여는 소리/닫는 소리 구간 경계(초)
+
+	//====================== 상자 속 랜덤 아이템 ======================
+	//--- 새 아이템을 넣으려면: LootType에 추가 -> LOOT_TABLE에 확률 추가 -> pickupLoot / drawLoot에 한 줄씩
+	enum LootType { LOOT_NONE, LOOT_C4 };
+
+	struct LootChance { LootType type; int weight; };
+	const LootChance LOOT_TABLE[] = {
+		{ LOOT_C4,   70 },   //--- C4가 나올 확률 70
+		{ LOOT_NONE, 30 },   //--- 빈 상자 확률 30
+	};
+
+	const float LOOT_HEIGHT = 0.25f;  //--- 상자 바닥에서 아이템을 띄우는 높이
+
+	std::vector<int> boxLoot;  //--- items와 같은 인덱스. 뚜껑(isLid)인 칸에만 의미 있음
+
+	LootType rollLoot() {
+		int total = 0;
+		for (const LootChance& c : LOOT_TABLE) total += c.weight;
+		int r = rand() % total;
+		for (const LootChance& c : LOOT_TABLE) {
+			if (r < c.weight) return c.type;
+			r -= c.weight;
+		}
+		return LOOT_NONE;
+	}
+
+	//--- 상자 개수가 바뀌면(처음 한 번, 또는 상자를 더 배치했을 때) 상자마다 아이템을 새로 뽑음
+	void ensureLoot() {
+		if (boxLoot.size() == items.size())
+			return;
+		boxLoot.assign(items.size(), LOOT_NONE);
+		for (size_t i = 0; i < items.size(); i++)
+			if (items[i].isLid)
+				boxLoot[i] = rollLoot();
+	}
+
+	void pickupLoot(int type) {
+		switch (type) {
+		case LOOT_C4: c4_add(1); break;
+		}
+		sound_play("Resources/pickup.wav", 0.7f);
+	}
+
+	void drawLoot(Shader* shader, int type, const glm::mat4& model) {
+		switch (type) {
+		case LOOT_C4: c4_draw_model(shader, model); break;
+		}
+	}
 
 	//====================== 텍스처 입힌 총(UV 있는 obj) ======================
 
@@ -303,6 +352,7 @@ void init_item() {
 void update_item(float dt) {
 	if (lidOpen.size() != items.size())
 		lidOpen.assign(items.size(), false);
+	ensureLoot();
 
 	for (size_t i = 0; i < items.size(); i++) {
 		Item& item = items[i];
@@ -326,6 +376,14 @@ void item_interact(const glm::vec3& playerPos) {
 			continue;
 		if (glm::length(playerPos - item.position) >= LID_OPEN_DIST)
 			continue;
+
+		//--- 열려 있는 상자에 아이템이 있으면: 뚜껑은 그대로 두고 아이템만 줍기
+		ensureLoot();
+		if (lidOpen[i] && item.openAmount > 0.5f && boxLoot[i] != LOOT_NONE) {
+			pickupLoot(boxLoot[i]);
+			boxLoot[i] = LOOT_NONE;
+			return;
+		}
 
 		//--- 가장 먼저 찾은, 가까운 뚜껑 하나만 토글
 		lidOpen[i] = !lidOpen[i];
@@ -352,6 +410,16 @@ void draw_item(Shader* shader) {
 		shader->setVec3("topColor", item.color);
 		glBindVertexArray(item.mesh.vao);
 		glDrawArrays(GL_TRIANGLES, 0, item.mesh.vertexCount);
+	}
+
+	//--- 뚜껑이 열리기 시작한 상자 안의 아이템 (상자와 같은 방향으로)
+	for (size_t i = 0; i < items.size() && i < boxLoot.size(); i++) {
+		const Item& lid = items[i];
+		if (!lid.isLid || boxLoot[i] == LOOT_NONE || lid.openAmount < 0.02f)
+			continue;
+		glm::mat4 model = glm::translate(glm::mat4(1.0f), lid.position + glm::vec3(0.0f, LOOT_HEIGHT, 0.0f))
+			* glm::rotate(glm::mat4(1.0f), glm::radians(lid.rotationY), glm::vec3(0.0f, 1.0f, 0.0f));
+		drawLoot(shader, boxLoot[i], model);
 	}
 }
 
