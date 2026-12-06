@@ -3,6 +3,7 @@
 #include "c4.h"
 #include "sound.h"
 
+#include <cmath>
 #include <vector>
 #include <GL/glew.h>
 #include <gl/glm/glm.hpp>
@@ -20,6 +21,18 @@ namespace {
 	const glm::vec3 SELECT_BORDER = glm::vec3(1.0f, 0.85f, 0.2f);
 	const glm::vec3 NUMBER_COLOR = glm::vec3(0.75f, 0.75f, 0.78f);
 	const glm::vec3 COUNT_COLOR = glm::vec3(1.0f, 1.0f, 1.0f);
+
+	//--- 무지개 물감
+	const float RAINBOW_DURATION = 8.0f;   //--- 한 개 쓰면 몇 초 동안 효과
+	const float RAINBOW_MAX = 24.0f;       //--- 연달아 쓰면 시간이 쌓이는데 최대 이만큼
+	const float RAINBOW_BAR_H = 12.0f;     //--- 아이템 창 위에 남은 시간 막대
+	float rainbowTime = 0.0f;
+	float hudTime = 0.0f;                  //--- 막대 무지개 색 흐르게
+
+	glm::vec3 hueColor(float h) {
+		h = h - floorf(h);
+		return glm::clamp(glm::vec3(fabsf(h * 6 - 3) - 1, 2 - fabsf(h * 6 - 2), 2 - fabsf(h * 6 - 4)), 0.0f, 1.0f);
+	}
 
 	struct Slot { ItemType type; int count; };
 	Slot slots[INVENTORY_SLOTS];
@@ -142,7 +155,10 @@ namespace {
 	bool useItem(ItemType type, const glm::vec3& eyePos, const glm::vec3& front) {
 		switch (type) {
 		case ITEM_C4: return c4_throw(eyePos, front);
-		//--- 열쇠는 문에서 inventory_remove로 씀. 조명/무지개 물감은 효과가 정해지면 여기에 추가
+		case ITEM_RAINBOW:
+			rainbowTime = fminf(rainbowTime + RAINBOW_DURATION, RAINBOW_MAX);
+			return true;
+		//--- 열쇠는 문에서 inventory_remove로 씀. 조명은 효과가 정해지면 여기에 추가
 		default:      return false;
 		}
 	}
@@ -203,6 +219,18 @@ bool inventory_remove(ItemType type, int count)
 	return true;
 }
 
+void update_inventory(float dt)
+{
+	hudTime += dt;
+	if (rainbowTime > 0.0f)
+		rainbowTime = fmaxf(0.0f, rainbowTime - dt);
+}
+
+bool rainbow_active()
+{
+	return rainbowTime > 0.0f;
+}
+
 void inventory_select(int slot)
 {
 	if (slot < 0 || slot >= INVENTORY_SLOTS || slot == selected)
@@ -249,6 +277,23 @@ void draw_inventory(Shader* shader, int screenW, int screenH)
 		digit(i + 1, x + 7, y + SLOT_SIZE - 7 - 18, 18, sel ? SELECT_BORDER : NUMBER_COLOR);
 		if (slots[i].count > 1)
 			number(slots[i].count, x + SLOT_SIZE - 7, y + 7, 24, COUNT_COLOR);
+	}
+
+	//--- 무지개 물감 효과 중: 아이템 창 위에 남은 시간 막대 (무지개 색이 흐름, 줄어듦)
+	if (rainbowTime > 0.0f) {
+		float by = y + SLOT_SIZE + 18.0f;
+		rect(x0 - 3, by - 3, total + 6, RAINBOW_BAR_H + 6, glm::vec3(0.05f));
+		float w = total * fminf(rainbowTime / RAINBOW_DURATION, 1.0f);  //--- 8초 이상이면 꽉 찬 막대
+		const int SEG = 24;
+		for (int k = 0; k < SEG; k++) {
+			float sx = x0 + w * k / SEG;
+			rect(sx, by, w / SEG + 0.5f, RAINBOW_BAR_H, hueColor(k / (float)SEG - hudTime * 0.6f));
+		}
+		//--- 8초 넘게 쌓였으면 쌓인 만큼 위에 얇은 흰 막대
+		if (rainbowTime > RAINBOW_DURATION) {
+			float extra = total * fminf((rainbowTime - RAINBOW_DURATION) / (RAINBOW_MAX - RAINBOW_DURATION), 1.0f);
+			rect(x0, by + RAINBOW_BAR_H + 4, extra, 4, glm::vec3(1.0f));
+		}
 	}
 
 	glEnable(GL_DEPTH_TEST);

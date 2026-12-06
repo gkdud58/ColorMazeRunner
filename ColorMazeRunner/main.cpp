@@ -87,6 +87,7 @@ int main(int argc, char** argv)
 
 	sound_init();                  //--- 사운드 엔진 켜기 (실패해도 게임은 소리 없이 돌아감)
 	sound_play_bgm("Resources/bgm.mp3", 0.60f);  //--- 배경음악 (계속 반복)
+	sound_set_random("Resources/laugh.mp3", 40.0f, 90.0f, 0.7f);  //--- 배경음악 중간중간 아이 웃음소리 (40~90초마다)
 
 	change_mode(new titlemode());  //--- 타이틀 화면부터 시작
 
@@ -99,6 +100,7 @@ int main(int argc, char** argv)
 		if (dt > 0.1f) dt = 0.1f;
 
 		current_mode->update(window, dt);
+		sound_update(dt);
 		current_mode->render();
 
 		glfwSwapBuffers(window);

@@ -3,6 +3,8 @@
 
 #include "sound.h"
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 
 namespace {
 	ma_engine engine;
@@ -98,6 +100,36 @@ void sound_play_bgm(const char* path, float volume)
 	ma_sound_set_looping(&bgm, MA_TRUE);
 	ma_sound_set_volume(&bgm, volume);
 	ma_sound_start(&bgm);
+}
+
+namespace {
+	std::string randomPath;
+	float randomMin = 0.0f, randomMax = 0.0f, randomVolume = 1.0f;
+	float randomTimer = -1.0f;  //--- 다음 재생까지 남은 시간 (음수면 꺼짐)
+
+	float randomGap() {
+		return randomMin + (randomMax - randomMin) * (rand() / (float)RAND_MAX);
+	}
+}
+
+void sound_set_random(const char* path, float minGap, float maxGap, float volume)
+{
+	randomPath = path;
+	randomMin = minGap;
+	randomMax = maxGap;
+	randomVolume = volume;
+	randomTimer = randomGap();  //--- 시작하자마자 나오지 않게 첫 번째도 기다렸다가
+}
+
+void sound_update(float dt)
+{
+	if (randomTimer < 0.0f || randomPath.empty())
+		return;
+	randomTimer -= dt;
+	if (randomTimer <= 0.0f) {
+		sound_play(randomPath.c_str(), randomVolume);
+		randomTimer = randomGap();
+	}
 }
 
 void sound_stop_bgm()

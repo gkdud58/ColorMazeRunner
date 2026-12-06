@@ -15,6 +15,7 @@
 #include "c4.h"
 #include "inventory.h"
 #include "door.h"
+#include <cmath>
 
 #include "scope.h"
 
@@ -279,10 +280,29 @@ namespace {
 	}
 }
 
+//--- 몬스터 종류별 키와 머리 위치 (enemy.cpp 모델 크기 x 0.13, 발밑 pos.y 기준)
+struct MonsterShape { float height, headBottom, headTop, headHalf; };
+MonsterShape monster_shape(MonsterType type) {
+	switch (type) {
+	case MONSTER_CRIPER:   return { 3.38f, 2.34f, 3.38f, 0.52f };
+	case MONSTER_ENDERMAN: return { 6.50f, 5.46f, 6.50f, 0.52f };
+	default:               return { 3.90f, 2.86f, 3.90f, 0.52f };  //--- 좀비 (스티브, 라코 포함)
+	}
+}
+
+const int BODY_DAMAGE = 1;      //--- 몸에 맞으면
+const int HEADSHOT_DAMAGE = 2;  //--- 머리에 맞으면 (몸의 2배)
+
 // 총알이 몬스터에 맞았는지 검사. 맞았으면 true
+//--- 보색이거나 무지개 물감 효과 중이면 피해, 머리면 HEADSHOT_DAMAGE
 bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex) {
 	for (Monster& m : monsters) {
 		if (m.hp <= 0)
+			continue;
+
+		MonsterShape shape = monster_shape(m.type);
+		float y = pos.y - m.pos.y;
+		if (y < -radius || y > shape.height + radius)  //--- 머리 위로 지나간 총알은 안 맞음
 			continue;
 		
 		float dx = pos.x - m.pos.x;
@@ -291,8 +311,12 @@ bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex) {
 		float minDist = radius + MONSTER_COLLIDE_RADIUS;
 
 		if (dx * dx + dz * dz < minDist * minDist) {
-			if (paintColorIndex == get_complementary_index(m.colorIndex))
-				m.hp--;
+			bool canDamage = rainbow_active() || paintColorIndex == get_complementary_index(m.colorIndex);
+			if (canDamage) {
+				bool head = y >= shape.headBottom - radius
+					&& fabsf(dx) < shape.headHalf + radius && fabsf(dz) < shape.headHalf + radius;
+				m.hp -= head ? HEADSHOT_DAMAGE : BODY_DAMAGE;
+			}
 
 			return true;
 		}
@@ -316,13 +340,12 @@ void monster_explosion(const glm::vec3& center, float radius, int damage) {
 }
 
 //--- C4가 날아가다 몬스터에 닿았는지 (닿은 몬스터 번호, 없으면 -1)
-const float MONSTER_BODY_HEIGHT = 2.4f;  //--- 몬스터 키 (발밑 pos.y부터)
 int monster_at(const glm::vec3& pos, float radius) {
 	for (size_t i = 0; i < monsters.size(); i++) {
 		const Monster& m = monsters[i];
 		if (m.hp <= 0)
 			continue;
-		if (pos.y < m.pos.y - radius || pos.y > m.pos.y + MONSTER_BODY_HEIGHT + radius)
+		if (pos.y < m.pos.y - radius || pos.y > m.pos.y + monster_shape(m.type).height + radius)
 			continue;
 		float dx = pos.x - m.pos.x;
 		float dz = pos.z - m.pos.z;
@@ -388,6 +411,7 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_item(dt);
 	update_c4(dt);
 	update_doors(dt);
+	update_inventory(dt);
 
 	bigMapOpen = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
 }

@@ -16,6 +16,8 @@
 bool maze_blocked_at(const glm::vec3& pos, float radius);                                                   //--- maze.cpp
 bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal);    //--- maze.cpp
 void monster_explosion(const glm::vec3& center, float radius, int damage);  //--- playmode.cpp
+std::vector<glm::vec3> maze_break_walls(const glm::vec3& center, float radius, std::vector<glm::vec3>* outSizes);  //--- maze.cpp
+void remove_decals_in_box(const glm::vec3& center, const glm::vec3& half);                                       //--- paint.cpp
 int monster_at(const glm::vec3& pos, float radius);                         //--- playmode.cpp: 닿은 몬스터 번호, 없으면 -1
 bool monster_position(int index, glm::vec3& outPos);                        //--- playmode.cpp: 살아 있으면 true
 
@@ -30,6 +32,8 @@ namespace {
 	const float STEP = 0.2f;               //--- 빨리 날아가도 벽을 뚫지 않게 이 거리씩 나눠서 검사
 	const float MONSTER_BODY_RADIUS = 0.6f;//--- 몬스터에 붙을 때 몸 표면까지 거리 (playmode의 충돌 반지름과 같게)
 	const float EXPLOSION_RADIUS = 10.0f;  //--- 이 거리 안의 몬스터가 피해를 받음
+	const float WALL_BREAK_RADIUS = 2.5f;  //--- 이 거리 안에 닿는 안쪽 벽이 부서짐 (붙은 벽 + 바로 옆 벽)
+	const int CHUNKS_PER_WALL = 14;        //--- 부서진 벽 하나당 튀는 벽 조각
 	const int EXPLOSION_DAMAGE = 70;       //--- 한가운데 피해 (멀수록 줄어듦, 몬스터 최대 체력 100)
 	//--- 폭발 연출 (개수/크기)
 	const int FIRE_COUNT = 9;              //--- 불덩어리 (겹쳐서 큰 불꽃)
@@ -154,7 +158,7 @@ namespace {
 		float timer;
 		float beepTimer;
 	};
-	enum PKind { P_FLASH, P_FIRE, P_SPARK, P_DEBRIS, P_SMOKE, P_RING };
+	enum PKind { P_FLASH, P_FIRE, P_SPARK, P_DEBRIS, P_SMOKE, P_RING, P_CHUNK };
 	struct Particle {
 		PKind kind;
 		glm::vec3 pos, vel;
@@ -215,6 +219,22 @@ namespace {
 		}
 		//--- 6) 바닥 충격파 고리: 피해 범위(EXPLOSION_RADIUS)까지 퍼짐
 		add(P_RING, glm::vec3(p.x, 0.05f, p.z), glm::vec3(0.0f), 0.45f, EXPLOSION_RADIUS, 0.0f);
+
+		//--- 7) 벽 부수기: 가까운 안쪽 벽을 없애고 그 자리에서 벽 조각이 튐
+		std::vector<glm::vec3> sizes;
+		std::vector<glm::vec3> broken = maze_break_walls(p, WALL_BREAK_RADIUS, &sizes);
+		for (size_t w = 0; w < broken.size(); w++) {
+			remove_decals_in_box(broken[w], sizes[w] * 0.5f);
+			for (int i = 0; i < CHUNKS_PER_WALL; i++) {
+				//--- 벽 안 아무 곳(보이는 높이 0~8)에서 폭발 반대쪽으로 튐
+				glm::vec3 half = sizes[w] * 0.5f;
+				glm::vec3 from(broken[w].x + rnd(-half.x, half.x), rnd(0.5f, 8.0f), broken[w].z + rnd(-half.z, half.z));
+				glm::vec3 away = from - p;
+				away.y = 0.0f;
+				away = (glm::length(away) > 0.01f ? glm::normalize(away) : rndDir()) + glm::vec3(rnd(-0.4f, 0.4f), rnd(0.2f, 0.9f), rnd(-0.4f, 0.4f));
+				add(P_CHUNK, from, away * rnd(5.0f, 12.0f), rnd(1.4f, 2.2f), rnd(0.3f, 0.7f), 0.0f);
+			}
+		}
 
 		blasts.push_back({ p, 0.0f });
 		monster_explosion(p, EXPLOSION_RADIUS, EXPLOSION_DAMAGE);
@@ -362,6 +382,7 @@ void update_c4(float dt)
 		switch (q.kind) {
 		case P_SPARK:
 		case P_DEBRIS:
+		case P_CHUNK:
 			q.vel.y -= PARTICLE_GRAVITY * dt;
 			q.pos += q.vel * dt;
 			if (q.pos.y < q.size) {  //--- 바닥에 튕김
@@ -457,6 +478,11 @@ void draw_c4_world(Shader* shader)
 		case P_DEBRIS:
 			scale = glm::vec3(q.size * (k < 0.8f ? 1.0f : (1.0f - k) / 0.2f));
 			col = glm::vec3(0.12f, 0.1f, 0.09f);
+			unlit = false;
+			break;
+		case P_CHUNK:  //--- 벽 조각: 벽 색 (maze.cpp WALL_COLOR)
+			scale = glm::vec3(q.size * (k < 0.8f ? 1.0f : (1.0f - k) / 0.2f));
+			col = glm::vec3(0.85f, 0.85f, 0.85f);
 			unlit = false;
 			break;
 		case P_SMOKE: {

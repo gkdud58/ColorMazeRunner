@@ -16,4 +16,8 @@ void inventory_select(int slot);                   //--- 0 ~ 4
 int inventory_count(ItemType type);                 //--- 그 아이템을 몇 개 갖고 있는지 (문 열 때 열쇠 확인 등)
 bool inventory_remove(ItemType type, int count = 1); //--- 갖고 있으면 빼고 true (열쇠로 문 열 때 등)
 void inventory_use(const glm::vec3& eyePos, const glm::vec3& front);  //--- 고른 칸의 아이템 사용 (G)
+void update_inventory(float dt);
 void draw_inventory(Shader* shader, int screenW, int screenH);
+
+//--- 무지개 물감 효과: 쓰면 RAINBOW_DURATION초 동안 아무 색으로 쏴도 몬스터에게 피해가 들어감
+bool rainbow_active();

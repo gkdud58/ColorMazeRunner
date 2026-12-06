@@ -287,6 +287,7 @@ void apply_manual_walls() {
 struct WallBox {
 	glm::vec3 center;
 	glm::vec3 size;
+	bool breakable = true;  //--- C4로 부술 수 있는지 (바깥 벽은 false)
 };
 
 std::vector<WallBox> walls;
@@ -312,6 +313,10 @@ void build_walls() {
 	add_wall(-50, MAZE_SIZE / 2, 100, WALL_THICK);
 	// 입구(오앞벽)
 	add_wall(55, MAZE_SIZE / 2, 90, WALL_THICK);
+
+	// 바깥 벽은 C4로 안 부서짐 (맵 밖으로 못 나가게)
+	for (WallBox& w : walls)
+		w.breakable = false;
 
 	// 미로 내부 벽 (각 칸의 동쪽/남쪽 벽만 만든다. 북쪽/서쪽은 옆 칸의 동쪽/남쪽 벽이거나 바깥 벽)
 	for (int row = 0; row < GRID_N; row++) {
@@ -382,6 +387,26 @@ bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint
 		}
 	}
 	return door_hit_point(pos, radius, outPoint, outNormal);  //--- 닫힌 문에도 물감이 묻음
+}
+
+
+//--- C4 폭발: center에서 radius 안에 닿는 안쪽 벽을 없앤다. 부서진 벽의 가운데/크기를 돌려줌 (파편 연출용)
+std::vector<glm::vec3> maze_break_walls(const glm::vec3& center, float radius, std::vector<glm::vec3>* outSizes) {
+	std::vector<glm::vec3> broken;
+	for (size_t i = 0; i < walls.size();) {
+		const WallBox& w = walls[i];
+		glm::vec3 half = w.size * 0.5f;
+		glm::vec3 nearest = glm::clamp(center, w.center - half, w.center + half);
+		glm::vec3 d = center - nearest;
+		if (w.breakable && glm::dot(d, d) < radius * radius) {
+			broken.push_back(w.center);
+			if (outSizes) outSizes->push_back(w.size);
+			walls.erase(walls.begin() + i);
+			continue;
+		}
+		i++;
+	}
+	return broken;
 }
 
 

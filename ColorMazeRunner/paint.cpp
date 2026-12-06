@@ -127,6 +127,19 @@ void spawn_decal(const glm::vec3& pos, const glm::vec3& normal, const glm::vec3&
 	paints.push_back(dec);
 }
 
+void remove_decals_in_box(const glm::vec3& center, const glm::vec3& half)
+{
+	glm::vec3 h = half + glm::vec3(0.3f);  //--- 벽 표면에 살짝 떠 있는 물감까지
+	for (size_t i = 0; i < paints.size();) {
+		glm::vec3 p = glm::vec3(paints[i].model[3]);
+		if (fabsf(p.x - center.x) <= h.x && fabsf(p.y - center.y) <= h.y && fabsf(p.z - center.z) <= h.z) {
+			paints.erase(paints.begin() + i);
+			continue;
+		}
+		i++;
+	}
+}
+
 void draw_decals(Shader* shader)
 {
 	if (paints.empty())
