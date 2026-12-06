@@ -397,6 +397,11 @@ namespace {
 	GLuint gunTexture = 0;
 }
 
+//--- 인벤토리 칸에 아이템을 2D 아이콘 대신 실제 3D 모델로 그릴 때 씀 (model: 회전만 적용, 크기/위치는 drawLootItem 기준 그대로)
+void draw_item_icon(Shader* shader, ItemType type, const glm::mat4& model) {
+	drawLootItem(shader, type, model);
+}
+
 void init_item() {
 	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, -90.0f, false, 0.0f });
 	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, -90.0f, true, 0.0f });

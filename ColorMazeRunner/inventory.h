@@ -6,7 +6,7 @@ class Shader;
 //--- 아이템 창 (inventory.cpp): 화면 아래 가운데 1~5번 칸
 //--- 숫자키 1~5로 칸 고르기, G로 고른 칸의 아이템 사용
 
-enum ItemType { ITEM_NONE, ITEM_C4, ITEM_KEY, ITEM_LANTERN, ITEM_RAINBOW };  //--- 새 아이템은 여기에 추가 -> inventory.cpp의 useItem / drawIcon에 한 줄씩
+enum ItemType { ITEM_NONE, ITEM_C4, ITEM_KEY, ITEM_LANTERN, ITEM_RAINBOW };  //--- 새 아이템은 여기에 추가 -> inventory.cpp의 useItem, item.cpp의 drawLootItem에 한 줄씩 (칸 아이콘은 drawLootItem의 3D 모델을 그대로 씀)
 
 const int INVENTORY_SLOTS = 5;
 

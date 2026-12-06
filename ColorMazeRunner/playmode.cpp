@@ -844,6 +844,10 @@ bool monster_position(int index, glm::vec3& outPos) {
 	return true;
 }
 
+//--- 플레이어 체력 (HUD에서 하트로 표시할 때 씀)
+int player_hp() { return playerHp; }
+int player_max_hp() { return PLAYER_MAX_HP; }
+
 void playmode::init()
 {
 	floorShader = new Shader("light_vertex.glsl", "light_fragment.glsl");

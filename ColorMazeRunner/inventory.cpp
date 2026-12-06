@@ -2,22 +2,31 @@
 #include "Shader.h"
 #include "c4.h"
 #include "sound.h"
+#include "stb_image.h"  //--- 구현은 enemy.cpp에 있음 (STB_IMAGE_IMPLEMENTATION 한 곳만)
 
 #include <cmath>
+#include <cstdio>
 #include <vector>
 #include <GL/glew.h>
 #include <gl/glm/glm.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
 
+int player_hp();      //--- playmode.cpp
+int player_max_hp();  //--- playmode.cpp
+void draw_item_icon(Shader* shader, ItemType type, const glm::mat4& model);  //--- item.cpp
+
 namespace {
 	//====================== 아이템 창 조절은 여기서 ======================
 	const int MAX_STACK = 99;          //--- 한 칸에 몇 개까지 쌓이는지
-	const float SLOT_SIZE = 90.0f;     //--- 칸 크기 (픽셀)
-	const float SLOT_GAP = 12.0f;      //--- 칸 사이 간격
 	const float BOTTOM_MARGIN = 30.0f; //--- 화면 아래에서 띄우는 거리
 
-	const glm::vec3 SLOT_BG = glm::vec3(0.12f, 0.12f, 0.14f);
-	const glm::vec3 SLOT_BORDER = glm::vec3(0.35f, 0.35f, 0.38f);
+	//--- Resources/inventory.png: 5칸짜리 인벤토리 바 그림 한 장 (1020x220, 칸 5개가 이미 그려져 있음)
+	const float HOTBAR_HEIGHT = 100.0f;                      //--- 화면에 보일 높이
+	const float HOTBAR_ASPECT = 1020.0f / 220.0f;            //--- 원본 가로세로 비율
+	const float HOTBAR_WIDTH = HOTBAR_HEIGHT * HOTBAR_ASPECT;
+	const float SLOT_W = HOTBAR_WIDTH / INVENTORY_SLOTS;     //--- 칸 하나 너비
+	const float SLOT_INNER_PAD = SLOT_W * 0.14f;             //--- 칸 테두리 안쪽으로 아이콘을 그릴 여백
+
 	const glm::vec3 SELECT_BORDER = glm::vec3(1.0f, 0.85f, 0.2f);
 	const glm::vec3 NUMBER_COLOR = glm::vec3(0.75f, 0.75f, 0.78f);
 	const glm::vec3 COUNT_COLOR = glm::vec3(1.0f, 1.0f, 1.0f);
@@ -67,6 +76,78 @@ namespace {
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
 
+	//--- 텍스처(HUD 그림)를 그릴 때 쓰는 사각형: pos(3)+normal(3)+uv(2). uv는 그릴 때마다 바뀜
+	GLuint texQuadVao = 0, texQuadVbo = 0;
+
+	void makeTexQuad() {
+		glGenVertexArrays(1, &texQuadVao);
+		glBindVertexArray(texQuadVao);
+		glGenBuffers(1, &texQuadVbo);
+		glBindBuffer(GL_ARRAY_BUFFER, texQuadVbo);
+		glBufferData(GL_ARRAY_BUFFER, 6 * 8 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+		glEnableVertexAttribArray(1);
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+		glEnableVertexAttribArray(2);
+	}
+
+	GLuint loadHudTexture(const char* path) {
+		int w, h, ch;
+		stbi_set_flip_vertically_on_load(true);
+		unsigned char* data = stbi_load(path, &w, &h, &ch, 0);
+		if (!data) {
+			printf("[hud] 텍스처 로드 실패: %s\n", path);
+			return 0;
+		}
+		GLenum format = (ch == 4) ? GL_RGBA : GL_RGB;
+		GLuint tex;
+		glGenTextures(1, &tex);
+		glBindTexture(GL_TEXTURE_2D, tex);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, format, GL_UNSIGNED_BYTE, data);
+		stbi_image_free(data);
+		return tex;
+	}
+
+	//--- 화면 사각형(x,y,w,h)에 텍스처의 uvMin~uvMax 부분을 그림. tint를 곱해서 색을 바꿀 수 있음 (기본은 원본 그대로)
+	void texRect(float x, float y, float w, float h, GLuint texture, glm::vec2 uvMin, glm::vec2 uvMax, const glm::vec3& tint = glm::vec3(1.0f)) {
+		float d[] = {
+			0,0,0, 0,0,1, uvMin.x,uvMin.y,
+			1,0,0, 0,0,1, uvMax.x,uvMin.y,
+			1,1,0, 0,0,1, uvMax.x,uvMax.y,
+			0,0,0, 0,0,1, uvMin.x,uvMin.y,
+			1,1,0, 0,0,1, uvMax.x,uvMax.y,
+			0,1,0, 0,0,1, uvMin.x,uvMax.y,
+		};
+		glBindBuffer(GL_ARRAY_BUFFER, texQuadVbo);
+		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(d), d);
+
+		hud->setMat4("model", glm::translate(glm::mat4(1.0f), glm::vec3(x, y, 0.0f)) * glm::scale(glm::mat4(1.0f), glm::vec3(w, h, 1.0f)));
+		hud->setVec3("objectColor", tint);
+		hud->setBool("useTexture", true);
+		hud->setInt("outTexture", 0);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, texture);
+
+		glBindVertexArray(texQuadVao);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+
+		hud->setBool("useTexture", false);  //--- 이후 rect() 호출에 영향 안 주게 되돌림
+	}
+
+	//--- 사각형(x,y,w,h) 테두리만 두께 t로 그림 (안쪽은 비워둬서 밑에 깔린 그림이 그대로 보임)
+	void drawOutline(float x, float y, float w, float h, float t, const glm::vec3& c) {
+		rect(x - t, y - t, w + t * 2, t, c);
+		rect(x - t, y + h, w + t * 2, t, c);
+		rect(x - t, y, t, h, c);
+		rect(x + w, y, t, h, c);
+	}
+
 	//--- 7세그먼트 숫자 하나 (글꼴이 없어서 막대 7개로 그림). (x, y)는 왼쪽 아래, h는 높이
 	void digit(int n, float x, float y, float h, const glm::vec3& c) {
 		static const unsigned char SEG[10] = {
@@ -96,59 +177,86 @@ namespace {
 			digit(n, right - w, y, h, c);
 	}
 
-	//--- 칸 안에 아이템 그림 (x, y, s: 칸 안쪽 영역)
+	//--- HUD 그림 텍스처 (init_inventory에서 로드)
+	GLuint heartTex = 0, hotbarTex = 0;
+
+	//--- 마크 스타일 체력 하트: Resources/HPbar.png (810x90, 꽉 찬 빨간 하트 10개가 가로로 나열됨) =====
+	const float HEART_CELL_ASPECT = 81.0f / 90.0f;   //--- 원본 하트 한 칸의 가로세로 비율
+	const float HEART_DISPLAY_H = 40.0f;             //--- 화면에 보일 하트 높이
+	const float HEART_DISPLAY_W = HEART_DISPLAY_H * HEART_CELL_ASPECT;
+	const float HEART_GAP = 4.0f;
+	const int HEARTS_TOTAL = 10;                     //--- 하트 한 개 = 체력 10 (최대 체력 100 기준)
+	const glm::vec3 HEART_EMPTY_TINT = glm::vec3(0.12f, 0.12f, 0.13f);  //--- 빈 부분은 사라지는 대신 테두리 색과 같은 톤으로
+
+	//--- 하트 한 줄 그리기 (왼쪽부터). centerX: 전체 줄의 가운데가 올 x좌표
+	//--- 하트 모양(테두리)은 항상 그리고, 깎인 만큼 안쪽 빨간색만 테두리 색(HEART_EMPTY_TINT)으로 바뀜
+	void drawHealthBar(float centerX, float y) {
+		float total = HEARTS_TOTAL * HEART_DISPLAY_W + (HEARTS_TOTAL - 1) * HEART_GAP;
+		float x0 = centerX - total * 0.5f;
+		int hp = player_hp();
+		int maxHp = player_max_hp();
+		int hpPerHeart = maxHp / HEARTS_TOTAL;  //--- 기본 100/10 = 10
+
+		for (int i = 0; i < HEARTS_TOTAL; i++) {
+			int heartHp = hp - i * hpPerHeart;
+			float hx = x0 + i * (HEART_DISPLAY_W + HEART_GAP);
+			float u0 = i / (float)HEARTS_TOTAL, u1 = (i + 1) / (float)HEARTS_TOTAL;
+
+			if (heartHp >= hpPerHeart) {
+				//--- 꽉 찬 하트: 원본 그대로
+				texRect(hx, y, HEART_DISPLAY_W, HEART_DISPLAY_H, heartTex, glm::vec2(u0, 0.0f), glm::vec2(u1, 1.0f));
+			}
+			else if (heartHp > 0) {
+				//--- 절반만 남음: 왼쪽 절반은 원본, 오른쪽 절반은 빈 색
+				float uHalf = u0 + (u1 - u0) * 0.5f;
+				texRect(hx, y, HEART_DISPLAY_W * 0.5f, HEART_DISPLAY_H, heartTex, glm::vec2(u0, 0.0f), glm::vec2(uHalf, 1.0f));
+				texRect(hx + HEART_DISPLAY_W * 0.5f, y, HEART_DISPLAY_W * 0.5f, HEART_DISPLAY_H, heartTex, glm::vec2(uHalf, 0.0f), glm::vec2(u1, 1.0f), HEART_EMPTY_TINT);
+			}
+			else {
+				//--- 다 깎임: 하트 모양은 남기고 전체를 빈 색으로
+				texRect(hx, y, HEART_DISPLAY_W, HEART_DISPLAY_H, heartTex, glm::vec2(u0, 0.0f), glm::vec2(u1, 1.0f), HEART_EMPTY_TINT);
+			}
+		}
+	}
+
+	//--- 칸 안에 아이템을 실제 3D 모델로 그림 (직각투영이라 2D 아이콘처럼 보임). (x, y, s): 칸 안쪽 영역(화면 좌표, 왼쪽 아래 기준)
+	//--- model/view는 2D HUD용으로 설정돼 있으므로, 그리는 동안만 3D용으로 바꿔 쓰고 끝나면 되돌림
 	void drawIcon(ItemType type, float x, float y, float s) {
-		switch (type) {
-		case ITEM_C4: {
-			//--- 본체 + 검은 띠 2줄 + 빨간 LED
-			float w = s * 0.72f, h = s * 0.45f;
-			float bx = x + (s - w) * 0.5f, by = y + (s - h) * 0.5f;
-			rect(bx - 2, by - 2, w + 4, h + 4, glm::vec3(0.05f));
-			rect(bx, by, w, h, glm::vec3(0.62f, 0.58f, 0.42f));
-			rect(bx + w * 0.22f, by, w * 0.09f, h, glm::vec3(0.08f));
-			rect(bx + w * 0.69f, by, w * 0.09f, h, glm::vec3(0.08f));
-			rect(bx + w * 0.42f, by + h * 0.55f, w * 0.14f, w * 0.14f, glm::vec3(0.9f, 0.05f, 0.05f));
-			break;
-		}
-		case ITEM_KEY: {
-			//--- 고리(가운데 뚫림) + 막대 + 톱니 2개, 금색
-			glm::vec3 gold(1.0f, 0.82f, 0.2f), dark(0.55f, 0.42f, 0.08f);
-			float r = s * 0.34f, cx = x + s * 0.08f, cy = y + (s - r) * 0.5f;
-			rect(cx - 2, cy - 2, r + 4, r + 4, dark);
-			rect(cx, cy, r, r, gold);
-			rect(cx + r * 0.3f, cy + r * 0.3f, r * 0.4f, r * 0.4f, SLOT_BG);
-			float sy = cy + r * 0.38f, sh = r * 0.24f;
-			rect(cx + r, sy, s * 0.52f, sh, gold);
-			rect(cx + r + s * 0.30f, sy - sh * 1.3f, sh, sh * 1.3f, gold);
-			rect(cx + r + s * 0.42f, sy - sh * 1.3f, sh, sh * 1.3f, gold);
-			break;
-		}
-		case ITEM_LANTERN: {
-			//--- 손잡이 + 위 뚜껑 + 노란 불빛 유리 + 아래 받침
-			glm::vec3 metal(0.35f, 0.3f, 0.25f), glow(1.0f, 0.85f, 0.35f);
-			float w = s * 0.46f, bx = x + (s - w) * 0.5f;
-			rect(bx + w * 0.3f, y + s * 0.86f, w * 0.4f, s * 0.08f, metal);
-			rect(bx - 3, y + s * 0.74f, w + 6, s * 0.1f, metal);
-			rect(bx, y + s * 0.2f, w, s * 0.54f, glow);
-			rect(bx + w * 0.45f, y + s * 0.2f, w * 0.1f, s * 0.54f, metal);
-			rect(bx - 3, y + s * 0.1f, w + 6, s * 0.1f, metal);
-			break;
-		}
-		case ITEM_RAINBOW: {
-			//--- 무지개 7줄 물감 통
-			const glm::vec3 C[7] = {
-				{0.9f,0.1f,0.1f}, {1.0f,0.5f,0.0f}, {1.0f,0.9f,0.1f}, {0.2f,0.8f,0.2f},
-				{0.1f,0.5f,1.0f}, {0.2f,0.2f,0.7f}, {0.6f,0.2f,0.8f} };
-			float w = s * 0.56f, bx = x + (s - w) * 0.5f, by = y + s * 0.12f, h = s * 0.62f;
-			rect(bx - 3, by - 3, w + 6, h + 6, glm::vec3(0.9f));
-			for (int k = 0; k < 7; k++)
-				rect(bx, by + h * (6 - k) / 7.0f, w, h / 7.0f + 0.5f, C[k]);
-			rect(bx + w * 0.2f, by + h + 3, w * 0.6f, s * 0.1f, glm::vec3(0.85f));  //--- 뚜껑
-			break;
-		}
-		default:
-			break;
-		}
+		if (type == ITEM_NONE)
+			return;
+
+		GLint prevViewport[4];
+		glGetIntegerv(GL_VIEWPORT, prevViewport);
+
+		int px = (int)x, py = (int)y, psize = (int)s;
+		glViewport(px, py, psize, psize);
+		glEnable(GL_SCISSOR_TEST);
+		glScissor(px, py, psize, psize);
+		glClear(GL_DEPTH_BUFFER_BIT);
+		glEnable(GL_DEPTH_TEST);
+
+		//--- 위에서 비스듬히 내려다보는 각도로 직각투영 (아이템마다 drawLootItem에서 이미 ~1.6 크기로 맞춰둠)
+		glm::vec3 eye = glm::normalize(glm::vec3(1.0f, 1.3f, 1.0f)) * 10.0f;
+		hud->setMat4("view", glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)));
+		hud->setMat4("projection", glm::ortho(-1.3f, 1.3f, -1.3f, 1.3f, 0.1f, 30.0f));
+		hud->setVec3("lightPos", eye);
+		hud->setVec3("lightColor", glm::vec3(1.0f));
+		hud->setVec3("viewPos", eye);
+		hud->setBool("lightOn", true);
+		hud->setInt("unlit", 0);
+
+		//--- 칸 안에 여유 있게 보이도록 살짝 축소
+		glm::mat4 model = glm::rotate(glm::mat4(1.0f), glm::radians(35.0f), glm::vec3(0.0f, 1.0f, 0.0f))
+			* glm::scale(glm::mat4(1.0f), glm::vec3(1.3f));
+		draw_item_icon(hud, type, model);
+
+		//--- HUD 2D 그리기로 되돌림
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_SCISSOR_TEST);
+		glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+		hud->setMat4("view", glm::mat4(1.0f));
+		hud->setMat4("projection", glm::ortho(0.0f, (float)prevViewport[2], 0.0f, (float)prevViewport[3], -1.0f, 1.0f));
+		hud->setInt("unlit", 1);
 	}
 
 	//--- 아이템을 실제로 쓰기. 쓰였으면 true (그때 개수가 하나 줄어듦)
@@ -170,6 +278,11 @@ void init_inventory()
 	selected = 0;
 	if (quadVao == 0)
 		makeQuad();
+	if (texQuadVao == 0) {
+		makeTexQuad();
+		heartTex = loadHudTexture("Resources/HPbar.png");
+		hotbarTex = loadHudTexture("Resources/inventory.png");
+	}
 }
 
 bool inventory_add(ItemType type, int count)
@@ -258,32 +371,35 @@ void draw_inventory(Shader* shader, int screenW, int screenH)
 	shader->setBool("useTexture", false);
 	glDisable(GL_DEPTH_TEST);
 
-	float total = INVENTORY_SLOTS * SLOT_SIZE + (INVENTORY_SLOTS - 1) * SLOT_GAP;
-	float x0 = (screenW - total) * 0.5f;
+	float x0 = (screenW - HOTBAR_WIDTH) * 0.5f;
 	float y = BOTTOM_MARGIN;
 
+	//--- inventory.png 한 장을 그대로 늘려서 그림 (칸 5개가 이미 그려져 있음)
+	texRect(x0, y, HOTBAR_WIDTH, HOTBAR_HEIGHT, hotbarTex, glm::vec2(0.0f), glm::vec2(1.0f));
+
 	for (int i = 0; i < INVENTORY_SLOTS; i++) {
-		float x = x0 + i * (SLOT_SIZE + SLOT_GAP);
+		float x = x0 + i * SLOT_W;
 		bool sel = (i == selected);
-		float b = sel ? 5.0f : 3.0f;  //--- 테두리 두께
 
-		rect(x - b, y - b, SLOT_SIZE + b * 2, SLOT_SIZE + b * 2, sel ? SELECT_BORDER : SLOT_BORDER);
-		rect(x, y, SLOT_SIZE, SLOT_SIZE, SLOT_BG);
+		if (sel)
+			drawOutline(x, y, SLOT_W, HOTBAR_HEIGHT, 3.0f, SELECT_BORDER);
 
-		float pad = SLOT_SIZE * 0.12f;
-		drawIcon(slots[i].type, x + pad, y + pad, SLOT_SIZE - pad * 2);
+		drawIcon(slots[i].type, x + SLOT_INNER_PAD, y + SLOT_INNER_PAD, SLOT_W - SLOT_INNER_PAD * 2);
 
 		//--- 왼쪽 위: 칸 번호, 오른쪽 아래: 개수 (2개 이상일 때)
-		digit(i + 1, x + 7, y + SLOT_SIZE - 7 - 18, 18, sel ? SELECT_BORDER : NUMBER_COLOR);
+		digit(i + 1, x + 7, y + HOTBAR_HEIGHT - 7 - 18, 18, sel ? SELECT_BORDER : NUMBER_COLOR);
 		if (slots[i].count > 1)
-			number(slots[i].count, x + SLOT_SIZE - 7, y + 7, 24, COUNT_COLOR);
+			number(slots[i].count, x + SLOT_W - 7, y + 7, 24, COUNT_COLOR);
 	}
 
-	//--- 무지개 물감 효과 중: 아이템 창 위에 남은 시간 막대 (무지개 색이 흐름, 줄어듦)
+	//--- 마크처럼 인벤토리 바로 위에 체력 하트
+	drawHealthBar(screenW * 0.5f, y + HOTBAR_HEIGHT + 16.0f);
+
+	//--- 무지개 물감 효과 중: 하트 줄보다 더 위에 남은 시간 막대 (무지개 색이 흐름, 줄어듦)
 	if (rainbowTime > 0.0f) {
-		float by = y + SLOT_SIZE + 18.0f;
-		rect(x0 - 3, by - 3, total + 6, RAINBOW_BAR_H + 6, glm::vec3(0.05f));
-		float w = total * fminf(rainbowTime / RAINBOW_DURATION, 1.0f);  //--- 8초 이상이면 꽉 찬 막대
+		float by = y + HOTBAR_HEIGHT + 16.0f + HEART_DISPLAY_H + 10.0f;
+		rect(x0 - 3, by - 3, HOTBAR_WIDTH + 6, RAINBOW_BAR_H + 6, glm::vec3(0.05f));
+		float w = HOTBAR_WIDTH * fminf(rainbowTime / RAINBOW_DURATION, 1.0f);  //--- 8초 이상이면 꽉 찬 막대
 		const int SEG = 24;
 		for (int k = 0; k < SEG; k++) {
 			float sx = x0 + w * k / SEG;
@@ -291,7 +407,7 @@ void draw_inventory(Shader* shader, int screenW, int screenH)
 		}
 		//--- 8초 넘게 쌓였으면 쌓인 만큼 위에 얇은 흰 막대
 		if (rainbowTime > RAINBOW_DURATION) {
-			float extra = total * fminf((rainbowTime - RAINBOW_DURATION) / (RAINBOW_MAX - RAINBOW_DURATION), 1.0f);
+			float extra = HOTBAR_WIDTH * fminf((rainbowTime - RAINBOW_DURATION) / (RAINBOW_MAX - RAINBOW_DURATION), 1.0f);
 			rect(x0, by + RAINBOW_BAR_H + 4, extra, 4, glm::vec3(1.0f));
 		}
 	}
