@@ -6,6 +6,7 @@
 #include <cstring>
 #include <ctime>
 #include <vector>
+#include <queue>
 
 #include <GL/glew.h>
 #include <gl/glm/glm.hpp>
@@ -354,6 +355,84 @@ bool maze_is_blocked(const glm::vec3& pos) {
 			return true;
 	}
 	return door_blocked_xz(pos, PLAYER_RADIUS);  //--- 닫힌 문도 벽처럼
+}
+
+// ========================= 길찾기 (BFS) =========================
+// 몬스터가 미로 벽을 알고 플레이어를 쫓아오게 하는 데 씀: 월드 좌표 -> 미로 칸(row,col) 변환 뒤,
+// 칸 그래프(grid[].wall)에서 BFS로 최단 경로를 구해 바로 다음에 가야 할 칸의 중심 좌표를 돌려준다.
+
+int world_to_col(const glm::vec3& pos) {
+	int col = (int)roundf((pos.x + MAZE_SIZE / 2.0f - WAY_WIDE / 2.0f) / WAY_WIDE);
+	return glm::clamp(col, 0, GRID_N - 1);
+}
+
+int world_to_row(const glm::vec3& pos) {
+	int row = (int)roundf((pos.z + MAZE_SIZE / 2.0f - WAY_WIDE / 2.0f) / WAY_WIDE);
+	return glm::clamp(row, 0, GRID_N - 1);
+}
+
+//--- from이 속한 칸에서 to가 속한 칸까지 가는 길의 첫 걸음(다음 칸의 중심)을 outNext에 담아 돌려준다.
+//--- 이미 같은 칸이면 to를 그대로 돌려줌. 경로가 없으면(이 미로에서는 생길 수 없음) false.
+bool maze_next_step(const glm::vec3& from, const glm::vec3& to, glm::vec3& outNext) {
+	int startRow = world_to_row(from), startCol = world_to_col(from);
+	int goalRow = world_to_row(to), goalCol = world_to_col(to);
+
+	if (startRow == goalRow && startCol == goalCol) {
+		outNext = to;
+		return true;
+	}
+
+	static bool visited[GRID_N][GRID_N];
+	static int parentRow[GRID_N][GRID_N];
+	static int parentCol[GRID_N][GRID_N];
+	for (int r = 0; r < GRID_N; r++)
+		for (int c = 0; c < GRID_N; c++)
+			visited[r][c] = false;
+
+	struct Pos { int row, col; };
+	std::queue<Pos> q;
+	q.push({ startRow, startCol });
+	visited[startRow][startCol] = true;
+
+	bool found = false;
+	while (!q.empty()) {
+		Pos cur = q.front();
+		q.pop();
+		if (cur.row == goalRow && cur.col == goalCol) {
+			found = true;
+			break;
+		}
+		for (int dir = 0; dir < 4; dir++) {
+			if (grid[cur.row][cur.col].wall[dir])
+				continue;  //--- 벽이 있으면 그 방향으로는 못 지나감
+			int nr = cur.row + dir_row[dir];
+			int nc = cur.col + dir_col[dir];
+			if (nr < 0 || nr >= GRID_N || nc < 0 || nc >= GRID_N || visited[nr][nc])
+				continue;
+			visited[nr][nc] = true;
+			parentRow[nr][nc] = cur.row;
+			parentCol[nr][nc] = cur.col;
+			q.push({ nr, nc });
+		}
+	}
+
+	if (!found)
+		return false;
+
+	//--- goal에서 역추적해서 start 바로 다음 칸을 찾음
+	int row = goalRow, col = goalCol;
+	int prevRow = goalRow, prevCol = goalCol;
+	while (!(row == startRow && col == startCol)) {
+		prevRow = row;
+		prevCol = col;
+		int pr = parentRow[row][col];
+		int pc = parentCol[row][col];
+		row = pr;
+		col = pc;
+	}
+
+	outNext = glm::vec3(cell_center_x(prevCol), from.y, cell_center_z(prevRow));
+	return true;
 }
 
 //--- 작은 공(총알 등)이 벽에 닿았는지: 3D로 검사 (벽 높이도 봄)

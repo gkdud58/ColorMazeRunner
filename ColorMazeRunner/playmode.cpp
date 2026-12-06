@@ -26,6 +26,7 @@
 void init_maze();
 void draw_maze(Shader* shader);
 bool maze_is_blocked(const glm::vec3& pos);
+bool maze_next_step(const glm::vec3& from, const glm::vec3& to, glm::vec3& outNext);
 
 void init_item();
 void update_item(float dt);
@@ -441,7 +442,12 @@ namespace {
 				m.fuseTimer = 0.0f;  //--- 범위 밖으로 나가면 퓨즈 취소 (마인크래프트처럼)
 			}
 
-			glm::vec3 target = m.chasing ? camera->position : m.wanderTarget;
+			glm::vec3 target = m.wanderTarget;
+			if (m.chasing) {
+				glm::vec3 nextStep;
+				//--- 직선으로 안 가고, 미로 벽을 아는 BFS 경로의 다음 칸을 향해 감 (벽에 막히면 돌아감)
+				target = maze_next_step(m.pos, camera->position, nextStep) ? nextStep : camera->position;
+			}
 
 			glm::vec3 toTarget = target - m.pos;
 			toTarget.y = 0.0f;
@@ -458,8 +464,8 @@ namespace {
 			glm::vec3 dir = toTarget / dist;
 			m.facingDeg = glm::degrees(atan2(-dir.x, -dir.z));  //--- 걸어가는 방향으로 모델을 돌림
 
-			//--- 좀비/엔더맨: 플레이어한테 붙으면 다가가는 대신 때림
-			if (m.chasing && (m.type == MONSTER_ZOMBIE || m.type == MONSTER_ENDERMAN) && dist <= MONSTER_ATTACK_RANGE) {
+			//--- 좀비/엔더맨: 플레이어한테 붙으면 다가가는 대신 때림 (경로상 다음 칸이 아니라 실제 플레이어까지 거리로 판정)
+			if (m.chasing && (m.type == MONSTER_ZOMBIE || m.type == MONSTER_ENDERMAN) && distToPlayer <= MONSTER_ATTACK_RANGE) {
 				if (m.attackCooldown <= 0.0f) {
 					damage_player(MONSTER_ATTACK_DAMAGE);
 					sound_play("Resources/monster_hit_sound.mp3", 0.8f);
