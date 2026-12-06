@@ -15,6 +15,7 @@
 #include "c4.h"
 #include "inventory.h"
 #include "door.h"
+#include "portal.h"
 #include "sound.h"
 #include <cmath>
 
@@ -819,6 +820,7 @@ namespace {
 
 		draw_maze(floorShader);
 		draw_doors(floorShader);
+		draw_portals(floorShader);
 		draw_decals(floorShader);
 		draw_item(floorShader);
 		draw_textured_items(floorShader);
@@ -952,6 +954,7 @@ void playmode::init()
 	init_c4();
 	init_inventory();
 	init_doors();
+	init_portals();
 	init_minimap_mask();
 	init_explosion_particles();
 
@@ -994,6 +997,7 @@ void playmode::update(GLFWwindow* window, float dt)
 	update_item(dt);
 	update_c4(dt);
 	update_doors(dt);
+	update_portals(dt, camera->position);  //--- 포탈 위에 서면 짝 포탈로 순간이동
 	update_inventory(dt);
 	update_monster_ai(dt);
 	update_explosion_particles(dt);
@@ -1044,6 +1048,7 @@ void playmode::render()
 
 	draw_maze(floorShader);
 	draw_doors(floorShader);
+	draw_portals(floorShader);
 	draw_decals(floorShader);
 	floorShader->setInt("unlit", introState == INTRO_DONE ? 0 : 1);  //--- draw_decals가 내부에서 unlit을 0으로 되돌려놔서 다시 맞춤
 
@@ -1096,6 +1101,7 @@ void playmode::render()
 
 		draw_maze(floorShader);
 		draw_doors(floorShader);
+		draw_portals(floorShader);
 		draw_item(floorShader);
 		draw_monster_heads(floorShader);  //--- 안 가본 곳은 밑에서 fog가 덮으므로, fog보다 먼저 그려야 안 가본 곳의 좀비가 안 보임
 		draw_minimap_fog();  //--- 안 가본 곳은 검게 덮어씌움 (플레이어 마커는 이 위에 그려서 항상 보이게)
@@ -1116,6 +1122,7 @@ void playmode::render()
 
 			draw_maze(floorShader);
 			draw_doors(floorShader);
+			draw_portals(floorShader);
 			draw_item(floorShader);
 			draw_monster_heads(floorShader);
 			draw_minimap_fog();
