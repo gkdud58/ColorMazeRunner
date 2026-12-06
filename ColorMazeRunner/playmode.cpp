@@ -13,6 +13,7 @@
 #include "bullet.h"
 #include "paint.h"
 #include "c4.h"
+#include "inventory.h"
 
 #include "scope.h"
 
@@ -353,6 +354,7 @@ void playmode::init()
 	init_decals();
 	init_health_bar();
 	init_c4();
+	init_inventory();
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
@@ -395,7 +397,7 @@ void playmode::render()
 
 	floorShader->use();
 
-	glm::mat4 view = camera->viewMatrix();
+	glm::mat4 view = c4_camera_shake(camera->position) * camera->viewMatrix();  //--- C4 폭발 근처면 화면이 흔들림
 	glm::mat4 proj = camera->projectionMatrix((float)width / (float)height);
 	floorShader->setMat4("view", view);
 	floorShader->setMat4("projection", proj);
@@ -427,7 +429,7 @@ void playmode::render()
 	draw_gun(floorShader, camera);
 	draw_crosshair(floorShader, width, height);
 	draw_palette(floorShader, width, height);
-	draw_c4_hud(floorShader, width, height);
+	draw_inventory(floorShader, width, height);
 
 	float aimAmount = gun_aim_amount();
 	if (aimAmount > 0.01f)
@@ -483,8 +485,12 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 	if (key == GLFW_KEY_E)
 		item_interact(camera->position);
 
+	//--- 아이템 창: 1~5로 칸 고르기, G로 고른 아이템 사용
+	if (key >= GLFW_KEY_1 && key <= GLFW_KEY_5)
+		inventory_select(key - GLFW_KEY_1);
+
 	if (key == GLFW_KEY_G)
-		c4_throw(camera->position, camera->front());
+		inventory_use(camera->position, camera->front());
 }
 
 void playmode::onMouseMove(GLFWwindow* window, double xpos, double ypos)

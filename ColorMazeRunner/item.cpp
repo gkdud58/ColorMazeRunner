@@ -2,6 +2,7 @@
 #include "stb_image.h"
 #include "sound.h"
 #include "c4.h"
+#include "inventory.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -152,52 +153,130 @@ namespace {
 
 	const float LID_SOUND_SPLIT = 1.5f;  //--- boxsound.mp3에서 여는 소리/닫는 소리 구간 경계(초)
 
-	//====================== 상자 속 랜덤 아이템 ======================
-	//--- 새 아이템을 넣으려면: LootType에 추가 -> LOOT_TABLE에 확률 추가 -> pickupLoot / drawLoot에 한 줄씩
-	enum LootType { LOOT_NONE, LOOT_C4 };
+	//====================== 상자 속 아이템 ======================
+	//--- 미로 안 상자 6개에 아이템 12개를 나눠 넣음 (열쇠 2, 조명 1, C4 4, 무지개 물감 5)
+	//--- - 열쇠: 문 두 개를 생각해서 위치 고정 (아래 KEY_BOXES)
+	//--- - 나머지 10개: 게임마다 섞어서, 열쇠 없는 상자부터 한 개씩 돌아가며 넣음
+	//---   -> 열쇠 없는 상자 4개는 2개씩, 열쇠 상자 2개는 열쇠 + 1개 = 모든 상자가 2개씩
+	//--- 새 아이템을 넣으려면: inventory.h의 ItemType에 추가 -> LOOT_POOL에 개수 -> pickupSound / drawLootItem에 한 줄씩
 
-	struct LootChance { LootType type; int weight; };
-	const LootChance LOOT_TABLE[] = {
-		{ LOOT_C4,   70 },   //--- C4가 나올 확률 70
-		{ LOOT_NONE, 30 },   //--- 빈 상자 확률 30
+	//--- 열쇠 상자: 입구(아래 가운데)에서 왼쪽, 오른쪽으로 갈라져서 맵을 넓게 돌아다녀야 둘 다 모임
+	//---   (-85, 45): 왼쪽 아래 "아이템" 상자 (입구에서 보라색 길)
+	//---   ( 85,-45): 오른쪽 위 상자 (하늘색 길 끝, 위쪽 문 가는 길)
+	const glm::vec2 KEY_BOXES[] = { glm::vec2(-85.0f, 45.0f), glm::vec2(85.0f, -45.0f) };
+
+	struct LootCount { ItemType type; int count; };
+	const LootCount LOOT_POOL[] = {
+		{ ITEM_LANTERN, 1 },
+		{ ITEM_C4,      4 },
+		{ ITEM_RAINBOW, 5 },
 	};
 
-	const float LOOT_HEIGHT = 0.25f;  //--- 상자 바닥에서 아이템을 띄우는 높이
+	const float MAZE_HALF = 100.0f;   //--- 이 안쪽 상자만 아이템을 넣음 (미로 밖 테스트 상자는 빈 상자)
+	const float LOOT_HEIGHT = 0.2f;   //--- 상자 바닥에서 아이템을 띄우는 높이
+	const float LOOT_SPACING = 1.6f;  //--- 상자 안에 여러 개 있을 때 옆으로 벌리는 간격
 
-	std::vector<int> boxLoot;  //--- items와 같은 인덱스. 뚜껑(isLid)인 칸에만 의미 있음
+	std::vector<std::vector<ItemType>> boxLoot;  //--- items와 같은 인덱스. 뚜껑(isLid)인 칸에만 의미 있음
+	float lootTime = 0.0f;                       //--- 무지개 물감 색 바꾸기용
 
-	LootType rollLoot() {
-		int total = 0;
-		for (const LootChance& c : LOOT_TABLE) total += c.weight;
-		int r = rand() % total;
-		for (const LootChance& c : LOOT_TABLE) {
-			if (r < c.weight) return c.type;
-			r -= c.weight;
-		}
-		return LOOT_NONE;
+	bool isMazeBox(const Item& it) {
+		return it.isLid && fabsf(it.position.x) < MAZE_HALF && fabsf(it.position.z) < MAZE_HALF;
 	}
 
-	//--- 상자 개수가 바뀌면(처음 한 번, 또는 상자를 더 배치했을 때) 상자마다 아이템을 새로 뽑음
+	bool isKeyBox(const Item& it) {
+		for (const glm::vec2& k : KEY_BOXES)
+			if (fabsf(it.position.x - k.x) < 1.0f && fabsf(it.position.z - k.y) < 1.0f)
+				return true;
+		return false;
+	}
+
+	template <typename T> void shuffle(std::vector<T>& v) {
+		for (int i = (int)v.size() - 1; i > 0; i--) {
+			int j = rand() % (i + 1);
+			T t = v[i]; v[i] = v[j]; v[j] = t;
+		}
+	}
+
+	//--- 상자 개수가 바뀌면(처음 한 번, 또는 상자를 더 배치했을 때) 아이템을 새로 나눔
 	void ensureLoot() {
 		if (boxLoot.size() == items.size())
 			return;
-		boxLoot.assign(items.size(), LOOT_NONE);
-		for (size_t i = 0; i < items.size(); i++)
-			if (items[i].isLid)
-				boxLoot[i] = rollLoot();
+		boxLoot.assign(items.size(), std::vector<ItemType>());
+
+		std::vector<int> normalBoxes, keyBoxes;
+		for (size_t i = 0; i < items.size(); i++) {
+			if (!isMazeBox(items[i]))
+				continue;
+			if (isKeyBox(items[i])) {
+				boxLoot[i].push_back(ITEM_KEY);
+				keyBoxes.push_back((int)i);
+			}
+			else
+				normalBoxes.push_back((int)i);
+		}
+
+		std::vector<ItemType> pool;
+		for (const LootCount& c : LOOT_POOL)
+			for (int k = 0; k < c.count; k++)
+				pool.push_back(c.type);
+		shuffle(pool);
+		shuffle(normalBoxes);
+		shuffle(keyBoxes);
+
+		//--- 열쇠 없는 상자 먼저, 그다음 열쇠 상자 순서로 한 개씩 돌아가며
+		std::vector<int> order = normalBoxes;
+		order.insert(order.end(), keyBoxes.begin(), keyBoxes.end());
+		if (order.empty())
+			return;
+		for (size_t k = 0; k < pool.size(); k++)
+			boxLoot[order[k % order.size()]].push_back(pool[k]);
 	}
 
-	void pickupLoot(int type) {
-		switch (type) {
-		case LOOT_C4: c4_add(1); break;
-		}
-		sound_play("Resources/pickup.wav", 0.7f);
+	void drawMesh(Shader* shader, const Mesh& m, const glm::mat4& model, const glm::vec3& color) {
+		shader->setMat4("model", model);
+		shader->setVec3("objectColor", color);
+		shader->setVec3("topColor", color);
+		glBindVertexArray(m.vao);
+		glDrawArrays(GL_TRIANGLES, 0, m.vertexCount);
 	}
 
-	void drawLoot(Shader* shader, int type, const glm::mat4& model) {
-		switch (type) {
-		case LOOT_C4: c4_draw_model(shader, model); break;
+	glm::vec3 hue(float h) {
+		h = h - floorf(h);
+		return glm::clamp(glm::vec3(fabsf(h * 6 - 3) - 1, 2 - fabsf(h * 6 - 2), 2 - fabsf(h * 6 - 4)), 0.0f, 1.0f);
+	}
+
+	//--- 상자 안 아이템 하나 그리기 (model: 상자 바닥 가운데, 상자 방향 기준). 모델마다 크기를 상자에 맞춤
+	void drawLootItem(Shader* shader, ItemType type, const glm::mat4& model) {
+		static Mesh keyMesh, lanternMesh, rainbowMesh;
+		if (keyMesh.vao == 0) {
+			keyMesh = load_obj_mesh("obj/key.obj");
+			lanternMesh = load_obj_mesh("obj/lantern.obj");
+			rainbowMesh = load_obj_mesh("obj/rainbow.obj");
 		}
+		auto S = [](float s) { return glm::scale(glm::mat4(1.0f), glm::vec3(s)); };
+		auto T = [](float x, float y, float z) { return glm::translate(glm::mat4(1.0f), glm::vec3(x, y, z)); };
+
+		switch (type) {
+		case ITEM_C4:
+			c4_draw_model(shader, model);
+			break;
+		case ITEM_KEY:      //--- 길이 4.1 -> 약 1.6, 납작하게 눕힘
+			drawMesh(shader, keyMesh, model * T(0.0f, 0.18f * 0.4f, -0.92f * 0.4f) * S(0.4f), glm::vec3(1.0f, 0.85f, 0.2f));
+			break;
+		case ITEM_LANTERN:  //--- 높이 3.5 -> 약 1.6
+			drawMesh(shader, lanternMesh, model * T(0.0f, 1.03f * 0.45f, 0.0f) * S(0.45f), glm::vec3(0.9f, 0.7f, 0.3f));
+			break;
+		case ITEM_RAINBOW:  //--- 높이 8.8 -> 약 1.6, 색이 무지개로 바뀜
+			drawMesh(shader, rainbowMesh, model * T(0.0f, 0.06f * 0.18f, 0.0f) * S(0.18f), hue(lootTime * 0.3f));
+			break;
+		default:
+			break;
+		}
+	}
+
+	const char* pickupSound(ItemType type) {
+		if (type == ITEM_KEY) return "Resources/key_pickup.wav";
+		return "Resources/pickup.wav";
 	}
 
 	//====================== 텍스처 입힌 총(UV 있는 obj) ======================
@@ -353,6 +432,7 @@ void update_item(float dt) {
 	if (lidOpen.size() != items.size())
 		lidOpen.assign(items.size(), false);
 	ensureLoot();
+	lootTime += dt;
 
 	for (size_t i = 0; i < items.size(); i++) {
 		Item& item = items[i];
@@ -377,11 +457,15 @@ void item_interact(const glm::vec3& playerPos) {
 		if (glm::length(playerPos - item.position) >= LID_OPEN_DIST)
 			continue;
 
-		//--- 열려 있는 상자에 아이템이 있으면: 뚜껑은 그대로 두고 아이템만 줍기
+		//--- 열려 있는 상자에 아이템이 있으면: 뚜껑은 그대로 두고 E 한 번에 하나씩 줍기 (왼쪽 것부터)
+		//--- 아이템 창이 꽉 차서 못 넣으면 상자에 그대로 남음
 		ensureLoot();
-		if (lidOpen[i] && item.openAmount > 0.5f && boxLoot[i] != LOOT_NONE) {
-			pickupLoot(boxLoot[i]);
-			boxLoot[i] = LOOT_NONE;
+		if (lidOpen[i] && item.openAmount > 0.5f && !boxLoot[i].empty()) {
+			ItemType t = boxLoot[i].front();
+			if (inventory_add(t)) {
+				boxLoot[i].erase(boxLoot[i].begin());
+				sound_play(pickupSound(t), 0.7f);
+			}
 			return;
 		}
 
@@ -415,11 +499,16 @@ void draw_item(Shader* shader) {
 	//--- 뚜껑이 열리기 시작한 상자 안의 아이템 (상자와 같은 방향으로)
 	for (size_t i = 0; i < items.size() && i < boxLoot.size(); i++) {
 		const Item& lid = items[i];
-		if (!lid.isLid || boxLoot[i] == LOOT_NONE || lid.openAmount < 0.02f)
+		if (!lid.isLid || boxLoot[i].empty() || lid.openAmount < 0.02f)
 			continue;
 		glm::mat4 model = glm::translate(glm::mat4(1.0f), lid.position + glm::vec3(0.0f, LOOT_HEIGHT, 0.0f))
 			* glm::rotate(glm::mat4(1.0f), glm::radians(lid.rotationY), glm::vec3(0.0f, 1.0f, 0.0f));
-		drawLoot(shader, boxLoot[i], model);
+		//--- 여러 개면 상자 긴 쪽(x)으로 나란히
+		int n = (int)boxLoot[i].size();
+		for (int k = 0; k < n; k++) {
+			float x = (k - (n - 1) * 0.5f) * LOOT_SPACING;
+			drawLootItem(shader, boxLoot[i][k], model * glm::translate(glm::mat4(1.0f), glm::vec3(x, 0.0f, 0.0f)));
+		}
 	}
 }
 

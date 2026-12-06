@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -30,9 +31,16 @@ namespace {
 	const float MONSTER_BODY_RADIUS = 0.6f;//--- 몬스터에 붙을 때 몸 표면까지 거리 (playmode의 충돌 반지름과 같게)
 	const float EXPLOSION_RADIUS = 10.0f;  //--- 이 거리 안의 몬스터가 피해를 받음
 	const int EXPLOSION_DAMAGE = 70;       //--- 한가운데 피해 (멀수록 줄어듦, 몬스터 최대 체력 100)
-	const float FIREBALL_TIME = 0.6f;      //--- 불꽃이 커졌다 사라지는 시간
-	const float FIREBALL_SIZE = 6.0f;      //--- 불꽃 최대 반지름
-	const int MAX_HUD_ICONS = 10;
+	//--- 폭발 연출 (개수/크기)
+	const int FIRE_COUNT = 9;              //--- 불덩어리 (겹쳐서 큰 불꽃)
+	const float FIRE_SIZE = 3.2f;          //--- 불덩어리 하나 최대 반지름
+	const int SPARK_COUNT = 60;            //--- 사방으로 튀는 불티
+	const int DEBRIS_COUNT = 16;           //--- 튀어 오르는 검은 파편
+	const int SMOKE_COUNT = 14;            //--- 뒤에 피어오르는 연기
+	const float PARTICLE_GRAVITY = 25.0f;
+	const float SHAKE_POWER = 0.45f;       //--- 화면 흔들림 세기 (바로 옆에서 터졌을 때)
+	const float SHAKE_RANGE = 45.0f;       //--- 이 거리보다 멀면 안 흔들림
+	const float SHAKE_TIME = 0.6f;
 
 	//====================== 모델 (재질마다 색이 달라서 재질별로 나눠 그림) ======================
 	struct Part { GLuint vao = 0; int vertexCount = 0; glm::vec3 color; bool isLed = false; };
@@ -115,9 +123,8 @@ namespace {
 		}
 	}
 
-	//====================== 폭발 불꽃 (구) / HUD 아이콘 (사각형) ======================
+	//====================== 폭발 불꽃 (구) ======================
 	GLuint sphereVao = 0; int sphereCount = 0;
-	GLuint quadVao = 0;
 
 	void makeSphere(int stacks, int slices) {
 		std::vector<float> d;
@@ -134,14 +141,6 @@ namespace {
 		sphereVao = upload(d);
 	}
 
-	void makeQuad() {
-		std::vector<float> d = {
-			0,0,0, 0,0,1,  1,0,0, 0,0,1,  1,1,0, 0,0,1,
-			0,0,0, 0,0,1,  1,1,0, 0,0,1,  0,1,0, 0,0,1,
-		};
-		quadVao = upload(d);
-	}
-
 	//====================== 상태 ======================
 	struct Bomb {
 		glm::vec3 pos;
@@ -155,11 +154,26 @@ namespace {
 		float timer;
 		float beepTimer;
 	};
-	struct Fireball { glm::vec3 pos; float t; };
+	enum PKind { P_FLASH, P_FIRE, P_SPARK, P_DEBRIS, P_SMOKE, P_RING };
+	struct Particle {
+		PKind kind;
+		glm::vec3 pos, vel;
+		float t, life;      //--- 지난 시간 / 수명
+		float size;         //--- 기준 크기 (종류마다 커졌다 작아지는 모양이 다름)
+		float delay;        //--- 이 시간 지나야 보이기 시작 (연기는 불 뒤에)
+	};
+	struct Blast { glm::vec3 pos; float t; };  //--- 화면 흔들림용
 
-	int carried = 0;
 	std::vector<Bomb> bombs;
-	std::vector<Fireball> fireballs;
+	std::vector<Particle> particles;
+	std::vector<Blast> blasts;
+
+	float rnd(float a, float b) { return a + (b - a) * (rand() / (float)RAND_MAX); }
+	glm::vec3 rndDir() {
+		glm::vec3 d(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1));
+		float l = glm::length(d);
+		return l > 0.001f ? d / l : glm::vec3(0, 1, 0);
+	}
 
 	//--- 남은 시간이 줄수록 삑삑 간격이 빨라짐 (0.6초 -> 0.1초)
 	float beepInterval(float timeLeft) {
@@ -169,7 +183,40 @@ namespace {
 
 	void explode(const glm::vec3& p) {
 		sound_play("Resources/explosion.wav", 1.0f);
-		fireballs.push_back({ p + glm::vec3(0.0f, 0.5f, 0.0f), 0.0f });
+		glm::vec3 c = p + glm::vec3(0.0f, 0.6f, 0.0f);
+		auto add = [](PKind k, glm::vec3 pos, glm::vec3 vel, float life, float size, float delay) {
+			particles.push_back({ k, pos, vel, 0.0f, life, size, delay });
+		};
+
+		//--- 1) 순간 번쩍 (아주 짧고 큰 흰 빛)
+		add(P_FLASH, c, glm::vec3(0.0f), 0.12f, 7.0f, 0.0f);
+		//--- 2) 불덩어리 여러 개가 겹치며 부풀어 오름
+		for (int i = 0; i < FIRE_COUNT; i++) {
+			glm::vec3 d = rndDir();
+			d.y = fabsf(d.y) * 0.8f + 0.2f;  //--- 위쪽으로 더 퍼지게
+			add(P_FIRE, c + d * rnd(0.2f, 1.2f), d * rnd(2.0f, 6.0f), rnd(0.55f, 0.9f), FIRE_SIZE * rnd(0.6f, 1.0f), rnd(0.0f, 0.08f));
+		}
+		//--- 3) 불티: 빠르게 사방으로, 바닥에 튕김
+		for (int i = 0; i < SPARK_COUNT; i++) {
+			glm::vec3 d = rndDir();
+			d.y = fabsf(d.y);
+			add(P_SPARK, c, d * rnd(12.0f, 32.0f), rnd(0.5f, 1.2f), rnd(0.08f, 0.16f), 0.0f);
+		}
+		//--- 4) 파편: 무겁게 튀어 올랐다 떨어짐
+		for (int i = 0; i < DEBRIS_COUNT; i++) {
+			glm::vec3 d = rndDir();
+			d.y = fabsf(d.y) + 0.5f;
+			add(P_DEBRIS, c, glm::normalize(d) * rnd(8.0f, 15.0f), rnd(1.3f, 2.0f), rnd(0.18f, 0.35f), 0.0f);
+		}
+		//--- 5) 연기: 불이 꺼질 때쯤 피어올라 천천히 커짐
+		for (int i = 0; i < SMOKE_COUNT; i++) {
+			glm::vec3 d = rndDir();
+			add(P_SMOKE, c + d * rnd(0.3f, 1.8f), glm::vec3(d.x * 1.2f, rnd(1.5f, 3.5f), d.z * 1.2f), rnd(1.8f, 2.8f), rnd(1.4f, 2.4f), rnd(0.15f, 0.4f));
+		}
+		//--- 6) 바닥 충격파 고리: 피해 범위(EXPLOSION_RADIUS)까지 퍼짐
+		add(P_RING, glm::vec3(p.x, 0.05f, p.z), glm::vec3(0.0f), 0.45f, EXPLOSION_RADIUS, 0.0f);
+
+		blasts.push_back({ p, 0.0f });
 		monster_explosion(p, EXPLOSION_RADIUS, EXPLOSION_DAMAGE);
 	}
 
@@ -238,21 +285,14 @@ void init_c4()
 {
 	parts.clear();
 	bombs.clear();
-	fireballs.clear();
-	carried = 0;
+	particles.clear();
+	blasts.clear();
 	loadC4("obj/c4_bomb.obj", "obj/c4_bomb.mtl");
 	makeSphere(12, 20);
-	makeQuad();
 }
-
-void c4_add(int count) { carried += count; }
-int c4_count() { return carried; }
 
 bool c4_throw(const glm::vec3& eyePos, const glm::vec3& front)
 {
-	if (carried <= 0)
-		return false;
-
 	//--- 눈앞에서 출발. 벽에 바짝 붙어 있으면 벽 너머로 나가지 않게 눈 위치에서 출발
 	glm::vec3 start = eyePos + front * 0.8f + glm::vec3(0.0f, -0.3f, 0.0f);
 	if (maze_blocked_at(start, C4_RADIUS))
@@ -267,9 +307,6 @@ bool c4_throw(const glm::vec3& eyePos, const glm::vec3& front)
 	b.monster = -1;
 	b.timer = C4_FUSE_TIME;
 	bombs.push_back(b);
-
-	carried--;
-	sound_play("Resources/c4_throw.wav", 0.7f);
 	return true;
 }
 
@@ -317,9 +354,38 @@ void update_c4(float dt)
 		i++;
 	}
 
-	for (size_t i = 0; i < fireballs.size();) {
-		fireballs[i].t += dt;
-		if (fireballs[i].t >= FIREBALL_TIME) { fireballs.erase(fireballs.begin() + i); continue; }
+	for (size_t i = 0; i < particles.size();) {
+		Particle& q = particles[i];
+		if (q.delay > 0.0f) { q.delay -= dt; i++; continue; }
+		q.t += dt;
+		if (q.t >= q.life) { particles.erase(particles.begin() + i); continue; }
+
+		switch (q.kind) {
+		case P_SPARK:
+		case P_DEBRIS:
+			q.vel.y -= PARTICLE_GRAVITY * dt;
+			q.pos += q.vel * dt;
+			if (q.pos.y < q.size) {  //--- 바닥에 튕김
+				q.pos.y = q.size;
+				q.vel.y = fabsf(q.vel.y) * 0.3f;
+				q.vel.x *= 0.6f; q.vel.z *= 0.6f;
+			}
+			break;
+		case P_FIRE:
+		case P_SMOKE:
+			q.pos += q.vel * dt;
+			q.vel *= (1.0f - fminf(2.5f * dt, 1.0f));      //--- 공기 저항으로 점점 느려짐
+			if (q.kind == P_SMOKE) q.vel.y += 0.8f * dt;   //--- 연기는 계속 조금씩 올라감
+			break;
+		default:
+			break;
+		}
+		i++;
+	}
+
+	for (size_t i = 0; i < blasts.size();) {
+		blasts[i].t += dt;
+		if (blasts[i].t >= SHAKE_TIME) { blasts.erase(blasts.begin() + i); continue; }
 		i++;
 	}
 }
@@ -355,54 +421,86 @@ void draw_c4_world(Shader* shader)
 		c4_draw_model(shader, m, led);
 	}
 
-	if (fireballs.empty())
+	if (particles.empty())
 		return;
 
-	shader->setInt("unlit", 1);
-	for (const Fireball& f : fireballs) {
-		float k = f.t / FIREBALL_TIME;                      //--- 0 -> 1
-		float r = FIREBALL_SIZE * sinf(3.14159265f * fminf(k * 1.4f, 1.0f));  //--- 빨리 커졌다가 줄어듦
-		glm::vec3 col = glm::mix(glm::vec3(1.0f, 0.95f, 0.6f), glm::vec3(0.8f, 0.2f, 0.05f), k);
-		glm::mat4 m = glm::translate(glm::mat4(1.0f), f.pos) * glm::scale(glm::mat4(1.0f), glm::vec3(fmaxf(r, 0.01f)));
-		shader->setMat4("model", m);
+	//--- 불 색: 흰색 -> 노랑 -> 주황 -> 검붉은색
+	auto fireColor = [](float k) {
+		if (k < 0.15f) return glm::mix(glm::vec3(1.0f, 1.0f, 0.85f), glm::vec3(1.0f, 0.85f, 0.3f), k / 0.15f);
+		if (k < 0.5f)  return glm::mix(glm::vec3(1.0f, 0.85f, 0.3f), glm::vec3(1.0f, 0.4f, 0.05f), (k - 0.15f) / 0.35f);
+		return glm::mix(glm::vec3(1.0f, 0.4f, 0.05f), glm::vec3(0.35f, 0.07f, 0.02f), (k - 0.5f) / 0.5f);
+	};
+
+	glBindVertexArray(sphereVao);
+	for (const Particle& q : particles) {
+		if (q.delay > 0.0f)
+			continue;
+		float k = q.t / q.life;  //--- 0 -> 1
+		glm::vec3 scale(1.0f), col(1.0f);
+		bool unlit = true;
+
+		switch (q.kind) {
+		case P_FLASH:
+			scale = glm::vec3(q.size * (0.6f + 0.4f * k) * (1.0f - k));
+			col = glm::vec3(1.0f, 1.0f, 0.9f);
+			break;
+		case P_FIRE: {
+			float grow = fminf(k / 0.2f, 1.0f);                     //--- 처음 20%에 확 부풀고
+			float shrink = k < 0.5f ? 1.0f : 1.0f - (k - 0.5f) / 0.5f;  //--- 후반에 쪼그라듦
+			scale = glm::vec3(q.size * (0.3f + 0.7f * grow) * shrink);
+			col = fireColor(k);
+			break;
+		}
+		case P_SPARK:
+			scale = glm::vec3(q.size * (1.0f - k));
+			col = glm::mix(glm::vec3(1.0f, 0.95f, 0.5f), glm::vec3(1.0f, 0.35f, 0.05f), k);
+			break;
+		case P_DEBRIS:
+			scale = glm::vec3(q.size * (k < 0.8f ? 1.0f : (1.0f - k) / 0.2f));
+			col = glm::vec3(0.12f, 0.1f, 0.09f);
+			unlit = false;
+			break;
+		case P_SMOKE: {
+			float grow = 0.5f + 0.9f * fminf(k / 0.6f, 1.0f);
+			float fade = k < 0.75f ? 1.0f : (1.0f - k) / 0.25f;
+			scale = glm::vec3(q.size * grow * fade);
+			col = glm::mix(glm::vec3(0.18f, 0.16f, 0.15f), glm::vec3(0.42f, 0.41f, 0.4f), k);
+			unlit = false;
+			break;
+		}
+		case P_RING: {
+			float r = q.size * (1.0f - (1.0f - k) * (1.0f - k));    //--- 빠르게 퍼졌다가 느려짐
+			scale = glm::vec3(r, 0.08f * (1.0f - k) + 0.01f, r);     //--- 납작한 원판
+			col = glm::mix(glm::vec3(1.0f, 0.75f, 0.35f), glm::vec3(0.45f, 0.15f, 0.05f), k);
+			break;
+		}
+		}
+
+		if (scale.x < 0.005f)
+			continue;
+		shader->setInt("unlit", unlit ? 1 : 0);
+		shader->setMat4("model", glm::translate(glm::mat4(1.0f), q.pos) * glm::scale(glm::mat4(1.0f), scale));
 		shader->setVec3("objectColor", col);
 		shader->setVec3("topColor", col);
-		glBindVertexArray(sphereVao);
 		glDrawArrays(GL_TRIANGLES, 0, sphereCount);
 	}
 	shader->setInt("unlit", 0);
 }
 
-void draw_c4_hud(Shader* shader, int screenW, int screenH)
+glm::mat4 c4_camera_shake(const glm::vec3& cameraPos)
 {
-	if (carried <= 0)
-		return;
-
-	shader->setMat4("view", glm::mat4(1.0f));
-	shader->setMat4("projection", glm::ortho(0.0f, (float)screenW, 0.0f, (float)screenH, -1.0f, 1.0f));
-	shader->setInt("unlit", 1);
-	shader->setBool("useTexture", false);
-	glDisable(GL_DEPTH_TEST);
-
-	auto rect = [&](float x, float y, float w, float h, glm::vec3 c) {
-		shader->setMat4("model", glm::translate(glm::mat4(1.0f), glm::vec3(x, y, 0.0f)) * glm::scale(glm::mat4(1.0f), glm::vec3(w, h, 1.0f)));
-		shader->setVec3("objectColor", c);
-		shader->setVec3("topColor", c);
-		glBindVertexArray(quadVao);
-		glDrawArrays(GL_TRIANGLES, 0, 6);
-	};
-
-	//--- 왼쪽 아래에 C4 아이콘을 가진 개수만큼 (본체 + 검은 띠 2줄 + 빨간 LED)
-	int n = carried < MAX_HUD_ICONS ? carried : MAX_HUD_ICONS;
-	for (int i = 0; i < n; i++) {
-		float x = 40.0f + i * 80.0f, y = 40.0f, w = 64.0f, h = 40.0f;
-		rect(x - 3, y - 3, w + 6, h + 6, glm::vec3(0.05f));
-		rect(x, y, w, h, glm::vec3(0.62f, 0.58f, 0.42f));
-		rect(x + w * 0.22f, y, 6, h, glm::vec3(0.08f));
-		rect(x + w * 0.70f, y, 6, h, glm::vec3(0.08f));
-		rect(x + w * 0.42f, y + h * 0.55f, 10, 10, glm::vec3(0.9f, 0.05f, 0.05f));
+	float amp = 0.0f;
+	for (const Blast& b : blasts) {
+		float d = glm::length(b.pos - cameraPos);
+		if (d >= SHAKE_RANGE) continue;
+		float a = SHAKE_POWER * (1.0f - d / SHAKE_RANGE) * (1.0f - b.t / SHAKE_TIME);
+		if (a > amp) amp = a;
 	}
-
-	glEnable(GL_DEPTH_TEST);
-	shader->setInt("unlit", 0);
+	if (amp <= 0.0f)
+		return glm::mat4(1.0f);
+	//--- 매 프레임 조금씩 다른 방향으로 흔들기 (위치 + 살짝 기울기)
+	glm::vec3 off(rnd(-amp, amp), rnd(-amp, amp), rnd(-amp, amp) * 0.3f);
+	return glm::rotate(glm::mat4(1.0f), glm::radians(rnd(-amp, amp) * 3.0f), glm::vec3(0.0f, 0.0f, 1.0f))
+		* glm::translate(glm::mat4(1.0f), off);
 }
+
