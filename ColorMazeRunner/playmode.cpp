@@ -51,9 +51,19 @@ extern GLint width, height;  //--- main.cpp에서 만듦 (윈도우 프레임버
 namespace {
 	Shader* floorShader = nullptr;
 	Shader* enemyTexShader = nullptr;
+	Shader* fogShader = nullptr;  //--- 미니맵 방문 마스크를 곱해서 보여주는 용도
 	Camera* camera = nullptr;
 
 	bool bigMapOpen = false;  //--- Tab을 누르고 있는 동안 미니맵을 화면 중앙에 크게 펼침
+
+	//--- 미니맵 안개(아직 안 가본 곳은 검게) 관련 =====================
+	GLuint maskFbo = 0, maskTex = 0;
+	GLuint fogQuadVao = 0, fogQuadVbo = 0;
+	GLuint revealVao = 0, revealVbo = 0;
+	int revealVertCount = 0;
+	const int MASK_RES = 256;                //--- 방문 마스크 텍스처 해상도
+	const float MASK_WORLD_HALF = 110.0f;    //--- 미니맵 top_proj 범위와 맞춤 (-110~110)
+	const float MASK_REVEAL_RADIUS = 5.0f;   //--- 플레이어 기준 xz 5,5 원 안이 밝혀짐
 
 	// 플레이어 카메라 y축
 	const float PLAYER_EYE_HEIGHT = 3.5f;
@@ -78,6 +88,7 @@ namespace {
 		glm::vec3 wanderTarget; //--- 지금 걸어가고 있는 배회 목표 지점
 		bool chasing = false;   //--- 플레이어를 한 번이라도 봤으면 true, 이후로는 계속 따라다님
 		float facingDeg = 180.0f;  //--- 지금 걷고 있는 방향으로 모델을 돌려서 보여줌
+		bool stationary = false;  //--- true면 AI 없이 그 자리에 가만히 있음 (연습용 허수아비)
 	};
 
 	std::vector<Monster> monsters;
@@ -95,6 +106,9 @@ namespace {
 		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-20.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 
+		//--- 게임 시작 지점의 허수아비(연습용 과녁): 움직이지 않음
+		for (size_t i = 0; i < monsters.size(); i++)
+			monsters[i].stationary = true;
 
 		// 1구간
 		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(-80.0f, 0.0f, 95.0f), randomColorIndex(), MONSTER_MAX_HP });
@@ -230,7 +244,7 @@ namespace {
 	//--- 플레이어를 봤으면 계속 쫓아오고, 못 봤으면 자기 출발 위치 주변을 랜덤하게 돌아다님
 	void update_monster_ai(float dt) {
 		for (Monster& m : monsters) {
-			if (m.hp <= 0)
+			if (m.hp <= 0 || m.stationary)
 				continue;
 
 			if (!m.chasing && monster_sees_player(m.pos))
@@ -296,6 +310,130 @@ namespace {
 				continue;
 			draw_monster_head(shader, m.pos);
 		}
+	}
+
+	//--- 미니맵 안개: 방문 마스크(texture)는 한 번 밝아지면 계속 밝게 남아있음 =====================
+	void init_minimap_mask() {
+		glGenTextures(1, &maskTex);
+		glBindTexture(GL_TEXTURE_2D, maskTex);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, MASK_RES, MASK_RES, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+		glGenFramebuffers(1, &maskFbo);
+		glBindFramebuffer(GL_FRAMEBUFFER, maskFbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, maskTex, 0);
+
+		glViewport(0, 0, MASK_RES, MASK_RES);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);  //--- 처음엔 전부 안 가본 곳 (검정)
+		glClear(GL_COLOR_BUFFER_BIT);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+		//--- 화면 전체(-1~1)를 덮는 사각형. 마스크 텍스처를 그대로 곱해서 보여줄 때 씀
+		float d[] = {
+			-1.0f, -1.0f, 0.0f, 0.0f,
+			 1.0f, -1.0f, 1.0f, 0.0f,
+			 1.0f,  1.0f, 1.0f, 1.0f,
+			-1.0f, -1.0f, 0.0f, 0.0f,
+			 1.0f,  1.0f, 1.0f, 1.0f,
+			-1.0f,  1.0f, 0.0f, 1.0f,
+		};
+		glGenVertexArrays(1, &fogQuadVao);
+		glBindVertexArray(fogQuadVao);
+		glGenBuffers(1, &fogQuadVbo);
+		glBindBuffer(GL_ARRAY_BUFFER, fogQuadVbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(d), d, GL_STATIC_DRAW);
+		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+		glEnableVertexAttribArray(1);
+
+		//--- 플레이어 주변을 밝히는 데 쓰는 원판 (xz 평면, 반지름 1짜리를 나중에 스케일로 키움)
+		const int REVEAL_SEGMENTS = 24;
+		std::vector<float> rd;
+		auto pushRevealVert = [&rd](float x, float z) {
+			rd.push_back(x); rd.push_back(0.0f); rd.push_back(z);
+			rd.push_back(0.0f); rd.push_back(1.0f); rd.push_back(0.0f);  //--- unlit이라 법선은 안 씀
+			};
+		const float PI = 3.14159265f;
+		for (int i = 0; i < REVEAL_SEGMENTS; i++) {
+			float a0 = 2.0f * PI * i / REVEAL_SEGMENTS;
+			float a1 = 2.0f * PI * (i + 1) / REVEAL_SEGMENTS;
+			pushRevealVert(0.0f, 0.0f);
+			pushRevealVert(cos(a0), sin(a0));
+			pushRevealVert(cos(a1), sin(a1));
+		}
+		revealVertCount = (int)(rd.size() / 6);
+
+		glGenVertexArrays(1, &revealVao);
+		glBindVertexArray(revealVao);
+		glGenBuffers(1, &revealVbo);
+		glBindBuffer(GL_ARRAY_BUFFER, revealVbo);
+		glBufferData(GL_ARRAY_BUFFER, rd.size() * sizeof(float), rd.data(), GL_STATIC_DRAW);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+		glEnableVertexAttribArray(1);
+	}
+
+	//--- 플레이어 주변을 마스크에 덧그림. 지운 적이 없어서(GL_MAX) 한 번 밝아진 곳은 계속 밝음
+	void update_minimap_mask() {
+		GLint prevViewport[4];
+		glGetIntegerv(GL_VIEWPORT, prevViewport);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, maskFbo);
+		glViewport(0, 0, MASK_RES, MASK_RES);
+
+		glm::mat4 maskView = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
+		glm::mat4 maskProj = glm::ortho(-MASK_WORLD_HALF, MASK_WORLD_HALF, -MASK_WORLD_HALF, MASK_WORLD_HALF, 0.1f, 300.0f);
+
+		floorShader->use();
+		floorShader->setMat4("view", maskView);
+		floorShader->setMat4("projection", maskProj);
+		floorShader->setInt("unlit", 1);
+
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendEquation(GL_MAX);  //--- 어두워지는 일 없이, 밝아지기만 함
+		glBlendFunc(GL_ONE, GL_ONE);
+
+		glm::mat4 revealModel = glm::translate(glm::mat4(1.0f), camera->position)
+			* glm::scale(glm::mat4(1.0f), glm::vec3(MASK_REVEAL_RADIUS, 1.0f, MASK_REVEAL_RADIUS));
+		floorShader->setMat4("model", revealModel);
+		floorShader->setVec3("objectColor", glm::vec3(1.0f));
+		floorShader->setVec3("topColor", glm::vec3(1.0f));
+		glBindVertexArray(revealVao);
+		glDrawArrays(GL_TRIANGLES, 0, revealVertCount);
+
+		glBlendEquation(GL_FUNC_ADD);  //--- 다른 곳에서 쓰는 기본값으로 복구
+		glDisable(GL_BLEND);
+		glEnable(GL_DEPTH_TEST);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+	}
+
+	//--- 지금 뷰포트(미니맵 자리)에 방문 마스크를 곱해서 덮어씌움: 안 가본 곳은 검게
+	void draw_minimap_fog() {
+		fogShader->use();
+		fogShader->setInt("maskTex", 0);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, maskTex);
+
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_DST_COLOR, GL_ZERO);  //--- 곱하기 블렌딩: 이미 그려진 색 * 마스크 값
+
+		glBindVertexArray(fogQuadVao);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+
+		glDisable(GL_BLEND);
+		glEnable(GL_DEPTH_TEST);
+
+		floorShader->use();  //--- 다음(플레이어/몬스터 마커)이 floorShader를 쓰므로 되돌려놓음
 	}
 
 	// 체력바
@@ -519,6 +657,7 @@ void playmode::init()
 {
 	floorShader = new Shader("light_vertex.glsl", "light_fragment.glsl");
 	enemyTexShader = new Shader("tex_vertex.glsl", "tex_fragment.glsl");
+	fogShader = new Shader("fog_vertex.glsl", "fog_fragment.glsl");
 
 	init_maze();
 	init_item();
@@ -532,6 +671,7 @@ void playmode::init()
 	init_c4();
 	init_inventory();
 	init_doors();
+	init_minimap_mask();
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
@@ -617,6 +757,8 @@ void playmode::render()
 		draw_scopelens(draw_scope_world, camera, width, height, aimAmount);
 
 
+	update_minimap_mask();  //--- 플레이어 주변을 방문한 곳으로 표시 (미니맵 안개용)
+
 	floorShader->use();
 	glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
 	glm::mat4 top_proj = glm::ortho(-110.0f, 110.0f, -110.0f, 110.0f, 0.1f, 300.0f);
@@ -633,6 +775,7 @@ void playmode::render()
 	draw_maze(floorShader);
 	draw_doors(floorShader);
 	draw_item(floorShader);
+	draw_minimap_fog();  //--- 안 가본 곳은 검게 덮어씌움 (플레이어/몬스터 마커는 이 위에 그려서 항상 보이게)
 	draw_player_head(floorShader, camera->position);
 	draw_monster_heads(floorShader);
 
@@ -652,6 +795,7 @@ void playmode::render()
 		draw_maze(floorShader);
 		draw_doors(floorShader);
 		draw_item(floorShader);
+		draw_minimap_fog();
 		draw_player_head(floorShader, camera->position);
 		draw_monster_heads(floorShader);
 	}

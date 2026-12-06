@@ -140,6 +140,8 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <None Include="fog_fragment.glsl" />
+    <None Include="fog_vertex.glsl" />
     <None Include="fragment.glsl" />
     <None Include="light_fragment.glsl" />
     <None Include="light_vertex.glsl" />

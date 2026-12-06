@@ -398,14 +398,6 @@ namespace {
 }
 
 void init_item() {
-	items.push_back({ load_obj_mesh("obj/key.obj"),       glm::vec3(0.0f, 1.0f, 160.0f),  glm::vec3(1.0f, 0.85f, 0.2f), 1.0f, 0.0f, false, 0.0f });
-	items.push_back({ load_obj_mesh("obj/rainbow.obj"),   glm::vec3(10.0f, 1.0f, 150.0f), glm::vec3(1.0f, 1.0f, 1.0f),  1.0f, 0.0f, false, 0.0f });
-	items.push_back({ load_obj_mesh("obj/lantern.obj"),   glm::vec3(-10.0f, 1.0f, 150.0f), glm::vec3(0.9f, 0.7f, 0.3f), 1.0f, 0.0f, false, 0.0f });
-
-
-	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(0.0f, 0.5f, 140.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, 0.0f, false, 0.0f });
-	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(0.0f, 0.5f, 140.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, 0.0f, true, 0.0f });
-
 	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, -90.0f, false, 0.0f });
 	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, -90.0f, true, 0.0f });
 
