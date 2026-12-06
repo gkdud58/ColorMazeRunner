@@ -471,7 +471,6 @@ void bind_texture(Shader* shader, GLuint texture) {
 
 
 // ========================= 큐브 그리는 용도 / 큐브추가 여기서 =========================
-//--- 그리는 코드: 이미 바인딩된 텍스처로 몸 전체를 그림
 void draw_zombie_textured(Shader* shader, glm::vec3 worldPos) {
 	const int PART_VERTS = 36;
 
@@ -512,7 +511,7 @@ void draw_zombie_textured(Shader* shader, glm::vec3 worldPos) {
 	glDrawArrays(GL_TRIANGLES, PART_VERTS * 5, PART_VERTS);
 }
 
-//--- 크리퍼: appendBox에서 이미 절대 좌표(머리/몸통/다리4개)로 만들어뒀으니 한 번에 그리면 됨
+// 크리퍼
 void draw_criper_textured(Shader* shader, glm::vec3 worldPos) {
 	const int PART_VERTS = 36;
 
@@ -525,7 +524,7 @@ void draw_criper_textured(Shader* shader, glm::vec3 worldPos) {
 	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 6);  // 머리+몸통+다리4
 }
 
-//--- 엔더맨: appendBox에서 이미 절대 좌표(머리/몸통/팔2/다리2)로 만들어뒀으니 한 번에 그리면 됨
+// 엔더맨
 void draw_enderman_textured(Shader* shader, glm::vec3 worldPos) {
 	const int PART_VERTS = 36;
 

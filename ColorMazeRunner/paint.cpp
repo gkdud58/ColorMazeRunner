@@ -16,8 +16,8 @@ namespace {
 
 	const int countPaint = 300; // countPaint만큼 출력됨
 	const float surfacePos = 0.03f; 
-	const float minSize = 0.5f;
-	const float maxSize = 0.9f;
+	const float minSize = 0.7f;
+	const float maxSize = 1.3f;
 	const int texture = 3; // 텍스쳐 종류 3가지
 
 	struct Paint {
