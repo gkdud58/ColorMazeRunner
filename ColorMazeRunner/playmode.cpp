@@ -32,6 +32,8 @@ void init_item();
 void update_item(float dt);
 void item_interact(const glm::vec3& playerPos);
 void draw_item(Shader* shader);
+void draw_title_sign(Shader* shader);
+void draw_press_prompt(Shader* shader);
 void draw_player_head(Shader* shader, const glm::vec3& playerPos);
 void draw_monster_head(Shader* shader, const glm::vec3& monsterPos);
 void draw_textured_items(Shader* shader);
@@ -76,6 +78,13 @@ namespace {
 	const glm::vec3 lightPos = glm::vec3(0.0f, 15.0f, 10.0f);
 	const glm::vec3 lightColor = glm::vec3(0.8f, 0.8f, 0.8f);
 
+	//--- 타이틀씬: 시작하면 "Color Maze" 사인 앞에 카메라가 고정(직각투영)되어 있다가,
+	//--- 아무 키나 누르면(= Start) 바로 실제 시작 위치로 옮기고 원근투영으로 바뀜
+	enum IntroState { INTRO_WAIT, INTRO_DONE };
+	IntroState introState = INTRO_WAIT;
+	glm::vec3 introCamPos;   //--- 타이틀씬에서 고정된 카메라 위치. Start 눌러도 여기서 그대로 시작함
+	float introCamYaw = 0.0f;
+
 	GLuint zombieTex, steveTex, rakkoTex, endermanTex, criperTex, snowmanTex, mikuTex;
 
 	enum MonsterType { MONSTER_ZOMBIE, MONSTER_CRIPER, MONSTER_ENDERMAN };
@@ -115,13 +124,14 @@ namespace {
 	void init_monsters() {
 		srand((unsigned int)time(nullptr));
 		monsters.clear();
-		monsters.push_back({ MONSTER_ZOMBIE,snowmanTex, glm::vec3(0.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,steveTex, glm::vec3(-5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,rakkoTex, glm::vec3(10.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-10.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ZOMBIE,mikuTex, glm::vec3(15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		//--- 허수아비 색 고정: -x -> +x 순서로 초록(2) 보라(4) 빨(5) 주(0) 노(1) 초(2) 파(3)
+		monsters.push_back({ MONSTER_ZOMBIE,snowmanTex, glm::vec3(0.0f, 0.0f, 108.0f), 0, MONSTER_MAX_HP });    // 주황
+		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), 1, MONSTER_MAX_HP });     // 노랑
+		monsters.push_back({ MONSTER_ZOMBIE,steveTex, glm::vec3(-5.0f, 0.0f, 108.0f), 5, MONSTER_MAX_HP });     // 빨강
+		monsters.push_back({ MONSTER_ZOMBIE,rakkoTex, glm::vec3(10.0f, 0.0f, 108.0f), 2, MONSTER_MAX_HP });     // 초록
+		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-10.0f, 0.0f, 108.0f), 4, MONSTER_MAX_HP }); // 보라
+		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-15.0f, 0.0f, 108.0f), 2, MONSTER_MAX_HP });    // 초록
+		monsters.push_back({ MONSTER_ZOMBIE,mikuTex, glm::vec3(15.0f, 0.0f, 108.0f), 3, MONSTER_MAX_HP });      // 파랑
 
 		// 허수아비
 		for (size_t i = 0; i < monsters.size(); i++)
@@ -955,7 +965,11 @@ void playmode::init()
 	init_criper_texture("Resources/criper.png", criperTex);
 	init_monsters();
 
-	camera = new Camera(glm::vec3(0.0f, PLAYER_EYE_HEIGHT, 115.0f), -90.0f);
+	introCamPos = glm::vec3(0.0f, 4.0f, 160.0f);  //--- "Color Maze" 사인(0,4,145)이 보이는 고정 지점. 여기서 그대로 게임 시작
+	introCamYaw = -90.0f;                         //--- -z 방향(사인 쪽)을 보도록
+	introState = INTRO_WAIT;
+
+	camera = new Camera(introCamPos, introCamYaw);
 	camera->isBlocked = player_is_blocked;
 }
 
@@ -969,6 +983,10 @@ void playmode::finish()
 
 void playmode::update(GLFWwindow* window, float dt)
 {
+	//--- 타이틀씬 대기 중엔 조작을 막음 (Start 누르면 KeyCallback에서 바로 시작 위치로 옮김)
+	if (introState != INTRO_DONE)
+		return;
+
 	camera->processKeyboard(window, dt);
 	update_gun(window, camera, dt);
 	update_palette(window, dt);
@@ -993,7 +1011,17 @@ void playmode::render()
 	floorShader->use();
 
 	glm::mat4 view = c4_camera_shake(camera->position) * camera->viewMatrix();  //--- C4 폭발 근처면 화면이 흔들림
-	glm::mat4 proj = camera->projectionMatrix((float)width / (float)height);
+	glm::mat4 proj;
+	if (introState == INTRO_DONE) {
+		proj = camera->projectionMatrix((float)width / (float)height);
+	}
+	else {
+		//--- 타이틀씬은 직각투영(원근감 없이)으로 봄
+		float aspect = (float)width / (float)height;
+		float halfH = 10.0f;
+		float halfW = halfH * aspect;
+		proj = glm::ortho(-halfW, halfW, -halfH, halfH, 0.01f, 200.0f);
+	}
 	floorShader->setMat4("view", view);
 	floorShader->setMat4("projection", proj);
 
@@ -1011,14 +1039,17 @@ void playmode::render()
 
 	floorShader->setVec3("lightColor", lightColor);
 	floorShader->setVec3("viewPos", camera->position);
-	floorShader->setBool("lightOn", true);
-	floorShader->setInt("unlit", 0);
+	floorShader->setBool("lightOn", introState == INTRO_DONE);
+	floorShader->setInt("unlit", introState == INTRO_DONE ? 0 : 1);  //--- 타이틀씬은 조명 없이 평평한 색으로
 
 	draw_maze(floorShader);
 	draw_doors(floorShader);
 	draw_decals(floorShader);
+	floorShader->setInt("unlit", introState == INTRO_DONE ? 0 : 1);  //--- draw_decals가 내부에서 unlit을 0으로 되돌려놔서 다시 맞춤
 
 	draw_item(floorShader);
+	draw_title_sign(floorShader);
+	draw_press_prompt(floorShader);
 	draw_textured_items(floorShader);
 	draw_c4_world(floorShader);
 
@@ -1034,45 +1065,29 @@ void playmode::render()
 	floorShader->use();
 	draw_explosion_particles(floorShader);  //--- 크리퍼가 터질 때 하얀 원 billboard 연출
 	draw_bullets(floorShader);
-	draw_gun(floorShader, camera);
-	draw_crosshair(floorShader, width, height);
-	draw_palette(floorShader, width, height);
-	draw_inventory(floorShader, width, height);
 
-	float aimAmount = gun_aim_amount();
-	if (aimAmount > 0.01f)
-		draw_scopelens(draw_scope_world, camera, width, height, aimAmount);
+	//--- 타이틀씬 중엔 총/크로스헤어/팔레트/인벤토리/미니맵 다 숨김 (사인 보여주는 중)
+	if (introState == INTRO_DONE) {
+		draw_gun(floorShader, camera);
+		draw_crosshair(floorShader, width, height);
+		draw_palette(floorShader, width, height);
+		draw_inventory(floorShader, width, height);
 
+		float aimAmount = gun_aim_amount();
+		if (aimAmount > 0.01f)
+			draw_scopelens(draw_scope_world, camera, width, height, aimAmount);
 
-	update_minimap_mask();  //--- 플레이어 주변을 방문한 곳으로 표시 (미니맵 안개용)
+		update_minimap_mask();  //--- 플레이어 주변을 방문한 곳으로 표시 (미니맵 안개용)
+	}
 
-	floorShader->use();
-	glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
-	glm::mat4 top_proj = glm::ortho(-110.0f, 110.0f, -110.0f, 110.0f, 0.1f, 300.0f);
+	if (introState == INTRO_DONE) {
+		floorShader->use();
+		glm::mat4 top_view = glm::lookAt(glm::vec3(0.0f, 150.0f, 0.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
+		glm::mat4 top_proj = glm::ortho(-110.0f, 110.0f, -110.0f, 110.0f, 0.1f, 300.0f);
 
-	int minimap = 550;
+		int minimap = 550;
 
-	glViewport(width - minimap - 20, height - minimap * 3.2, minimap, minimap);
-	glClear(GL_DEPTH_BUFFER_BIT);
-
-	floorShader->setMat4("view", top_view);
-	floorShader->setMat4("projection", top_proj);
-	floorShader->setInt("unlit", 1);
-
-	draw_maze(floorShader);
-	draw_doors(floorShader);
-	draw_item(floorShader);
-	draw_monster_heads(floorShader);  //--- 안 가본 곳은 밑에서 fog가 덮으므로, fog보다 먼저 그려야 안 가본 곳의 좀비가 안 보임
-	draw_minimap_fog();  //--- 안 가본 곳은 검게 덮어씌움 (플레이어 마커는 이 위에 그려서 항상 보이게)
-	draw_player_head(floorShader, camera->position);
-
-	//--- Tab을 누르고 있으면: 화면 중앙에 훨씬 큰 미니맵을 한 번 더 그려서 덮어씌움
-	if (bigMapOpen) {
-		int bigSize = (int)(height * 0.85f);
-		int bigX = (width - bigSize) / 2;
-		int bigY = (height - bigSize) / 2;
-
-		glViewport(bigX, bigY, bigSize, bigSize);
+		glViewport(width - minimap - 20, height - minimap * 3.2, minimap, minimap);
 		glClear(GL_DEPTH_BUFFER_BIT);
 
 		floorShader->setMat4("view", top_view);
@@ -1082,16 +1097,44 @@ void playmode::render()
 		draw_maze(floorShader);
 		draw_doors(floorShader);
 		draw_item(floorShader);
-		draw_monster_heads(floorShader);
-		draw_minimap_fog();
+		draw_monster_heads(floorShader);  //--- 안 가본 곳은 밑에서 fog가 덮으므로, fog보다 먼저 그려야 안 가본 곳의 좀비가 안 보임
+		draw_minimap_fog();  //--- 안 가본 곳은 검게 덮어씌움 (플레이어 마커는 이 위에 그려서 항상 보이게)
 		draw_player_head(floorShader, camera->position);
+
+		//--- Tab을 누르고 있으면: 화면 중앙에 훨씬 큰 미니맵을 한 번 더 그려서 덮어씌움
+		if (bigMapOpen) {
+			int bigSize = (int)(height * 0.85f);
+			int bigX = (width - bigSize) / 2;
+			int bigY = (height - bigSize) / 2;
+
+			glViewport(bigX, bigY, bigSize, bigSize);
+			glClear(GL_DEPTH_BUFFER_BIT);
+
+			floorShader->setMat4("view", top_view);
+			floorShader->setMat4("projection", top_proj);
+			floorShader->setInt("unlit", 1);
+
+			draw_maze(floorShader);
+			draw_doors(floorShader);
+			draw_item(floorShader);
+			draw_monster_heads(floorShader);
+			draw_minimap_fog();
+			draw_player_head(floorShader, camera->position);
+		}
 	}
+
 }
 
 void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 {
 	if (action != GLFW_PRESS)
 		return;
+
+	//--- 타이틀씬에서 아무 키나 누르면(Start) 카메라는 그대로 두고 원근투영으로만 전환
+	if (introState == INTRO_WAIT) {
+		introState = INTRO_DONE;
+		return;
+	}
 
 	if (key == GLFW_KEY_M) {
 		camera->toggleAdminMode();
@@ -1112,6 +1155,9 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 
 void playmode::onMouseMove(GLFWwindow* window, double xpos, double ypos)
 {
+	if (introState != INTRO_DONE)
+		return;  //--- 타이틀씬 중엔 마우스로 시점이 안 돌아가게
+
 	//--- F를 눌러 팔레트가 열려 있으면: 마우스는 시점 회전이 아니라 색 고르는 방향으로 씀
 	if (is_palette_open())
 		palette_on_mouse_move(xpos, ypos);

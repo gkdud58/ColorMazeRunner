@@ -402,6 +402,51 @@ void draw_item_icon(Shader* shader, ItemType type, const glm::mat4& model) {
 	drawLootItem(shader, type, model);
 }
 
+//--- 시작 좌표(0, _, 115) 기준 z+30 지점에 세워두는 3D "Color Maze" 타이틀 사인 (obj/color_maze_title.obj)
+//--- 높이(y=5)/크기는 obj 만들고 나서 실제로 보고 조정할 첫 추정값
+void draw_title_sign(Shader* shader) {
+	static Mesh titleSignMesh;
+	static bool triedLoad = false;
+	if (!triedLoad) {
+		triedLoad = true;
+		FILE* f;
+		fopen_s(&f, "obj/color_maze_title.obj", "r");
+		if (f) {
+			fclose(f);
+			titleSignMesh = load_obj_mesh("obj/color_maze_title.obj");
+		}
+	}
+	if (titleSignMesh.vao == 0)
+		return;  //--- obj 파일이 아직 없으면 그냥 안 그림 (게임이 꺼지지 않게)
+
+	//--- obj가 가로 55, 세로 7 유닛짜리 블록 글자라 0.5배로 줄여서 세움 (첫 추정값, 보고 조정)
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 4.0f, 145.0f))
+		* glm::scale(glm::mat4(1.0f), glm::vec3(0.5f));
+	drawMesh(shader, titleSignMesh, model, glm::vec3(1.0f, 0.85f, 0.2f));
+}
+
+//--- 타이틀 사인 아래에 작게 세워두는 "PRESS ANY KEY" (obj/press_any_key.obj)
+void draw_press_prompt(Shader* shader) {
+	static Mesh pressMesh;
+	static bool triedLoad = false;
+	if (!triedLoad) {
+		triedLoad = true;
+		FILE* f;
+		fopen_s(&f, "obj/press_any_key.obj", "r");
+		if (f) {
+			fclose(f);
+			pressMesh = load_obj_mesh("obj/press_any_key.obj");
+		}
+	}
+	if (pressMesh.vao == 0)
+		return;  //--- obj 파일이 아직 없으면 그냥 안 그림 (게임이 꺼지지 않게)
+
+	//--- obj가 가로 73, 세로 7 유닛짜리라 0.2배로 줄여서 사인 밑에 세움 (첫 추정값, 보고 조정)
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.0f, 145.0f))
+		* glm::scale(glm::mat4(1.0f), glm::vec3(0.2f));
+	drawMesh(shader, pressMesh, model, glm::vec3(1.0f, 0.85f, 0.2f));
+}
+
 void init_item() {
 	items.push_back({ load_obj_mesh("obj/box.obj"),       glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.6f, 0.4f, 0.2f), 1.0f, -90.0f, false, 0.0f });
 	items.push_back({ load_obj_mesh("obj/box_cover.obj"), glm::vec3(-85.0f, 0.0f, 45.0f),   glm::vec3(0.5f, 0.3f, 0.15f), 1.0f, -90.0f, true, 0.0f });

@@ -2,7 +2,7 @@
 #include <GL/glfw3.h>
 
 #include "game_framework.h"
-#include "title_mode.h"
+#include "playmode.h"
 #include "sound.h"
 
 GLint width, height;
@@ -89,7 +89,7 @@ int main(int argc, char** argv)
 	sound_play_bgm("Resources/bgm.mp3", 0.60f);  //--- 배경음악 (계속 반복)
 	sound_set_random("Resources/laugh.mp3", 40.0f, 90.0f, 0.7f);  //--- 배경음악 중간중간 아이 웃음소리 (40~90초마다)
 
-	change_mode(new titlemode());  //--- 타이틀 화면부터 시작
+	change_mode(new playmode());  //--- 타이틀 화면(2D press 화면) 없이, playmode 안의 3D 타이틀씬부터 시작
 
 	double lastTime = glfwGetTime();
 
