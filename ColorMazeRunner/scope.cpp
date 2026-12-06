@@ -74,7 +74,7 @@ void draw_scopelens(SceneDrawFn drawScene, const Camera* camera, int screenW, in
 	//--- 1) 렌즈 텍스처에 장면을 확대된 FOV로 한 번 더 그린다
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 	glViewport(0, 0, lenstexture, lenstexture);
-	glClearColor(0.5f, 0.7f, 1.0f, 1.0f);
+	glClearColor(0.02f, 0.02f, 0.03f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	glm::mat4 view = camera->viewMatrix();

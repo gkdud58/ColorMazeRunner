@@ -70,13 +70,13 @@ namespace {
 	const float PLAYER_EYE_HEIGHT = 3.5f;
 
 	const glm::vec3 lightPos = glm::vec3(0.0f, 15.0f, 10.0f);
-	const glm::vec3 lightColor = glm::vec3(1.0f, 1.0f, 1.0f);
+	const glm::vec3 lightColor = glm::vec3(0.8f, 0.8f, 0.8f);
 
-	GLuint zombieTex, steveTex, rakkoTex, endermanTex, criperTex;
+	GLuint zombieTex, steveTex, rakkoTex, endermanTex, criperTex, snowmanTex, mikuTex;
 
 	enum MonsterType { MONSTER_ZOMBIE, MONSTER_CRIPER, MONSTER_ENDERMAN };
 
-	const int MONSTER_MAX_HP = 100;      //--- 보색으로 몇 번 맞아야 죽는지
+	const int MONSTER_MAX_HP = 15;      //--- 보색으로 몇 번 맞아야 죽는지
 
 	struct Monster {
 		MonsterType type;
@@ -90,6 +90,7 @@ namespace {
 		bool chasing = false;   //--- 플레이어를 한 번이라도 봤으면 true, 이후로는 계속 따라다님
 		float facingDeg = 180.0f;  //--- 지금 걷고 있는 방향으로 모델을 돌려서 보여줌
 		bool stationary = false;  //--- true면 AI 없이 그 자리에 가만히 있음 (연습용 허수아비)
+		float respawnTimer = 0.0f;  //--- 허수아비가 죽은 뒤 흐른 시간 (일정 시간 지나면 되살아남)
 
 		float attackCooldown = 0.0f;   //--- 좀비/엔더맨: 다음 공격까지 남은 시간
 		float fuseTimer = 0.0f;        //--- 크리퍼: 플레이어 근처에서 서 있은 시간 (터지기까지)
@@ -110,13 +111,15 @@ namespace {
 	void init_monsters() {
 		srand((unsigned int)time(nullptr));
 		monsters.clear();
+		monsters.push_back({ MONSTER_ZOMBIE,snowmanTex, glm::vec3(0.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_ZOMBIE,zombieTex, glm::vec3(5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_ZOMBIE,steveTex, glm::vec3(-5.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_ZOMBIE,rakkoTex, glm::vec3(10.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
-		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-20.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ENDERMAN, endermanTex, glm::vec3(-10.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_CRIPER,criperTex,glm::vec3(-15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
+		monsters.push_back({ MONSTER_ZOMBIE,mikuTex, glm::vec3(15.0f, 0.0f, 108.0f), randomColorIndex(), MONSTER_MAX_HP });
 
-		//--- 게임 시작 지점의 허수아비(연습용 과녁): 움직이지 않음
+		// 허수아비
 		for (size_t i = 0; i < monsters.size(); i++)
 			monsters[i].stationary = true;
 
@@ -187,7 +190,7 @@ namespace {
 		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(-87.0f, 0.0f, -17.0f), randomColorIndex(), MONSTER_MAX_HP });
 		monsters.push_back({ MONSTER_CRIPER,criperTex, glm::vec3(-83.0f, 0.0f, -17.0f), randomColorIndex(), MONSTER_MAX_HP });
 
-		// 4구간
+		// 4구간 = 몬스터 없음
 
 		for (Monster& m : monsters) {
 			m.homePos = m.pos;
@@ -197,7 +200,7 @@ namespace {
 		}
 	}
 
-	//--- 몬스터 AI 조절은 여기서 ---
+	// 몬스터 AI
 	const float MONSTER_WANDER_RANGE = 10.0f;  //--- 플레이어를 못 봤을 때, 출발 위치 기준 xz축으로 이 범위 안에서만 돌아다님
 	const float MONSTER_WANDER_SPEED = 4.0f;
 	const float MONSTER_CHASE_SPEED = 3.0f;
@@ -374,10 +377,23 @@ namespace {
 	}
 
 	//--- 플레이어를 봤으면 계속 쫓아오고, 못 봤으면 자기 출발 위치 주변을 랜덤하게 돌아다님
+	const float DUMMY_RESPAWN_TIME = 5.0f;  //--- 허수아비는 죽은 뒤 이만큼 지나면 다시 살아남
+
 	void update_monster_ai(float dt) {
 		for (Monster& m : monsters) {
-			if (m.hp <= 0)
+			if (m.hp <= 0) {
+				if (m.stationary) {
+					m.respawnTimer += dt;
+					if (m.respawnTimer >= DUMMY_RESPAWN_TIME) {
+						m.hp = MONSTER_MAX_HP;
+						m.pos = m.homePos;
+						m.hitSoundPlayed = false;
+						m.attackCooldown = 0.0f;
+						m.respawnTimer = 0.0f;
+					}
+				}
 				continue;
+			}
 
 			if (m.attackCooldown > 0.0f)
 				m.attackCooldown -= dt;
@@ -737,7 +753,7 @@ namespace {
 		floorShader->setVec3("lightPos", lightPos);
 
 		//Fog
-		floorShader->setVec3("fogColor", glm::vec3(0.6f, 0.65f, 0.7f));
+		floorShader->setVec3("fogColor", glm::vec3(0.25f, 0.25f, 0.25f));
 		floorShader->setVec2("fogMin", glm::vec2(-110.0f, -110.0f));
 		floorShader->setVec2("fogMax", glm::vec2(-10.0f, -10.0f));
 
@@ -757,6 +773,7 @@ namespace {
 		draw_item(floorShader);
 		draw_textured_items(floorShader);
 		draw_c4_world(floorShader);
+		draw_bullets(floorShader);
 
 		enemyTexShader->use();
 		enemyTexShader->setMat4("viewTransform", view);
@@ -885,6 +902,8 @@ void playmode::init()
 
 	init_enemy();
 	init_zombie_texture("Resources/zombie.png", zombieTex);
+	init_zombie_texture("Resources/miku.png", mikuTex);
+	init_zombie_texture("Resources/snowman.png", snowmanTex);
 	init_zombie_texture("Resources/christmas_steve.png", steveTex);
 	init_zombie_texture("Resources/rakko_skin.png", rakkoTex);
 	init_enderman_texture("Resources/enderman_simple.png", endermanTex);
@@ -921,7 +940,7 @@ void playmode::update(GLFWwindow* window, float dt)
 
 void playmode::render()
 {
-	glClearColor(0.5f, 0.7f, 1.0f, 1.0f);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	glViewport(0, 0, width, height);
@@ -936,7 +955,7 @@ void playmode::render()
 	floorShader->setVec3("lightPos", lightPos);
 
 	// Fog
-	floorShader->setVec3("fogColor", glm::vec3(0.6f, 0.65f, 0.7f));
+	floorShader->setVec3("fogColor", glm::vec3((0.25f, 0.25f, 0.25f)));
 	floorShader->setVec2("fogMin", glm::vec2(-110.0f, -110.0f));
 	floorShader->setVec2("fogMax", glm::vec2(-10.0f, -10.0f));
 
@@ -998,9 +1017,9 @@ void playmode::render()
 	draw_maze(floorShader);
 	draw_doors(floorShader);
 	draw_item(floorShader);
-	draw_minimap_fog();  //--- 안 가본 곳은 검게 덮어씌움 (플레이어/몬스터 마커는 이 위에 그려서 항상 보이게)
+	draw_monster_heads(floorShader);  //--- 안 가본 곳은 밑에서 fog가 덮으므로, fog보다 먼저 그려야 안 가본 곳의 좀비가 안 보임
+	draw_minimap_fog();  //--- 안 가본 곳은 검게 덮어씌움 (플레이어 마커는 이 위에 그려서 항상 보이게)
 	draw_player_head(floorShader, camera->position);
-	draw_monster_heads(floorShader);
 
 	//--- Tab을 누르고 있으면: 화면 중앙에 훨씬 큰 미니맵을 한 번 더 그려서 덮어씌움
 	if (bigMapOpen) {
@@ -1018,9 +1037,9 @@ void playmode::render()
 		draw_maze(floorShader);
 		draw_doors(floorShader);
 		draw_item(floorShader);
+		draw_monster_heads(floorShader);
 		draw_minimap_fog();
 		draw_player_head(floorShader, camera->position);
-		draw_monster_heads(floorShader);
 	}
 }
 

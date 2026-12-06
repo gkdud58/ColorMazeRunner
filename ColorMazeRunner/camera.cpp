@@ -99,7 +99,7 @@ void Camera::processJump(GLFWwindow* window, float dt)
 		position.y = groundHeight;
 		verticalVelocity = 0.0f;
 		onGround = true;
-		sound_play("Resources/land.wav", 0.8f);  //--- 착지 소리
+		sound_play("Resources/jump.mp3", 0.3f);  //--- 착지 소리
 	}
 }
 
