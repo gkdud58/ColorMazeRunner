@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <cmath>
 #include <vector>
 #include <queue>
 
@@ -82,6 +83,21 @@ namespace {
 	GLuint vao, vbo;
 	int vertexCount;
 
+	//--- 최적화: 벽 수백 개를 한 개씩 그리면(draw call 수백 번) 느려서,
+	//--- 모든 벽의 정점을 월드 좌표로 미리 계산해 VBO 하나에 넣고 한 번에 그린다.
+	//--- 벽이 바뀌면(미로 생성, C4로 부숨) wallsDirty를 켜서 다음에 그릴 때 다시 만든다.
+	std::vector<GLfloat> cubeData;   //--- 단위 큐브 정점 (위치3 + 법선3)
+	GLuint wallVao = 0, wallVbo = 0;
+	int wallVertexCount = 0;
+	bool wallsDirty = true;
+
+	//--- 벽 격자 (아래 rebuild_wall_grid 설명 참고)
+	const float WALL_CELL = 5.0f;
+	float gridMinX = 0.0f, gridMinZ = 0.0f;
+	int gridW = 0, gridH = 0;
+	std::vector<std::vector<int>> wallGrid;
+	bool gridDirty = true;
+
 }
 void dfs();
 void apply_manual_walls();
@@ -129,6 +145,7 @@ void init_maze() {
 	glGenBuffers(1, &vbo);
 	glBindBuffer(GL_ARRAY_BUFFER, vbo);
 	glBufferData(GL_ARRAY_BUFFER, n * 6 * sizeof(GLfloat), data, GL_STATIC_DRAW);
+	cubeData.assign(data, data + n * 6);
 
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat), (void*)0);                      // 위치
 	glEnableVertexAttribArray(0);
@@ -297,10 +314,14 @@ const float WALL_HEIGHT = 20.0f;
 
 void add_wall(float x, float z, float sizeX, float sizeZ) {
 	walls.push_back({ glm::vec3(x, 0.0f, z), glm::vec3(sizeX, WALL_HEIGHT, sizeZ) });
+	wallsDirty = true;
+	gridDirty = true;
 }
 
 void build_walls() {
 	walls.clear();
+	wallsDirty = true;
+	gridDirty = true;
 
 	// 오른쪽 벽
 	add_wall(MAZE_SIZE / 2, 0.0f, WALL_THICK, MAZE_SIZE);
@@ -340,8 +361,63 @@ void build_walls() {
 
 const float PLAYER_RADIUS = 0.5f;  // 클수록 벽에서 멀리 멈춤
 
-bool maze_is_blocked(const glm::vec3& pos) {
+// ========================= 벽 격자 (충돌 검사 최적화) =========================
+// 충돌 검사(플레이어, 몬스터 시야, 총알)를 할 때마다 벽 수백 개를 전부 보면 느리다.
+// 특히 총알은 한 프레임에 0.08씩 나눠 수십 번 검사해서, 연사하면 프레임이 크게 떨어졌다.
+// 그래서 바닥을 WALL_CELL 크기 칸으로 나눠 "이 칸에 걸친 벽 번호" 목록을 만들어 두고,
+// 검사할 때는 위치 주변 칸에 있는 벽만 본다. 벽이 바뀌면(gridDirty) 다시 만든다.
+static void rebuild_wall_grid() {
+	gridDirty = false;
+	wallGrid.clear();
+	gridW = gridH = 0;
+	if (walls.empty())
+		return;
+	float minX = 1e9f, minZ = 1e9f, maxX = -1e9f, maxZ = -1e9f;
 	for (const WallBox& w : walls) {
+		minX = fminf(minX, w.center.x - w.size.x * 0.5f);
+		maxX = fmaxf(maxX, w.center.x + w.size.x * 0.5f);
+		minZ = fminf(minZ, w.center.z - w.size.z * 0.5f);
+		maxZ = fmaxf(maxZ, w.center.z + w.size.z * 0.5f);
+	}
+	gridMinX = minX;
+	gridMinZ = minZ;
+	gridW = (int)((maxX - minX) / WALL_CELL) + 1;
+	gridH = (int)((maxZ - minZ) / WALL_CELL) + 1;
+	wallGrid.assign(gridW * gridH, std::vector<int>());
+	for (int i = 0; i < (int)walls.size(); i++) {
+		const WallBox& w = walls[i];
+		int x0 = (int)((w.center.x - w.size.x * 0.5f - gridMinX) / WALL_CELL);
+		int x1 = (int)((w.center.x + w.size.x * 0.5f - gridMinX) / WALL_CELL);
+		int z0 = (int)((w.center.z - w.size.z * 0.5f - gridMinZ) / WALL_CELL);
+		int z1 = (int)((w.center.z + w.size.z * 0.5f - gridMinZ) / WALL_CELL);
+		for (int z = glm::max(z0, 0); z <= glm::min(z1, gridH - 1); z++)
+			for (int x = glm::max(x0, 0); x <= glm::min(x1, gridW - 1); x++)
+				wallGrid[z * gridW + x].push_back(i);
+	}
+}
+
+//--- pos 주변(반지름 r)에 걸친 칸 범위. 미로 밖이면 false (근처에 벽이 없음)
+static bool wall_cell_range(const glm::vec3& pos, float r, int& x0, int& x1, int& z0, int& z1) {
+	if (gridDirty)
+		rebuild_wall_grid();
+	if (gridW == 0)
+		return false;
+	float fx0 = (pos.x - r - gridMinX) / WALL_CELL, fx1 = (pos.x + r - gridMinX) / WALL_CELL;
+	float fz0 = (pos.z - r - gridMinZ) / WALL_CELL, fz1 = (pos.z + r - gridMinZ) / WALL_CELL;
+	if (fx1 < 0.0f || fz1 < 0.0f || fx0 >= (float)gridW || fz0 >= (float)gridH)
+		return false;
+	x0 = glm::max((int)fx0, 0); x1 = glm::min((int)fx1, gridW - 1);
+	z0 = glm::max((int)fz0, 0); z1 = glm::min((int)fz1, gridH - 1);
+	return true;
+}
+
+bool maze_is_blocked(const glm::vec3& pos) {
+	int x0, x1, z0, z1;
+	if (wall_cell_range(pos, PLAYER_RADIUS, x0, x1, z0, z1))
+	for (int gz = z0; gz <= z1; gz++)
+	for (int gx = x0; gx <= x1; gx++)
+	for (int wi : wallGrid[gz * gridW + gx]) {
+		const WallBox& w = walls[wi];
 		float halfX = w.size.x * 0.5f;
 		float halfZ = w.size.z * 0.5f;
 
@@ -437,7 +513,12 @@ bool maze_next_step(const glm::vec3& from, const glm::vec3& to, glm::vec3& outNe
 
 //--- 작은 공(총알 등)이 벽에 닿았는지: 3D로 검사 (벽 높이도 봄)
 bool maze_blocked_at(const glm::vec3& pos, float radius) {
-	for (const WallBox& w : walls) {
+	int x0, x1, z0, z1;
+	if (wall_cell_range(pos, radius, x0, x1, z0, z1))
+	for (int gz = z0; gz <= z1; gz++)
+	for (int gx = x0; gx <= x1; gx++)
+	for (int wi : wallGrid[gz * gridW + gx]) {
+		const WallBox& w = walls[wi];
 		glm::vec3 half = w.size * 0.5f;
 		glm::vec3 nearest = glm::clamp(pos, w.center - half, w.center + half);
 		glm::vec3 d = pos - nearest;
@@ -450,20 +531,34 @@ bool maze_blocked_at(const glm::vec3& pos, float radius) {
 
 //--- 총알이 벽에 닿은 정확한 위치(hitPoint)와 벽이 바라보는 방향(hitNormal)을 구한다. 데칼 찍을 때 씀.
 bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal) {
-	for (const WallBox& w : walls) {
+	//--- 원래처럼 "목록에서 가장 앞에 있는 벽"을 고르려고, 주변 칸의 벽 중 번호가 가장 작은 것을 찾음
+	int best = -1;
+	int x0, x1, z0, z1;
+	if (wall_cell_range(pos, radius, x0, x1, z0, z1))
+	for (int gz = z0; gz <= z1; gz++)
+	for (int gx = x0; gx <= x1; gx++)
+	for (int wi : wallGrid[gz * gridW + gx]) {
+		if (best >= 0 && wi >= best)
+			continue;
+		const WallBox& w = walls[wi];
 		glm::vec3 half = w.size * 0.5f;
 		glm::vec3 nearest = glm::clamp(pos, w.center - half, w.center + half);
 		glm::vec3 d = pos - nearest;
-		float distSq = glm::dot(d, d);
-		if (distSq < radius * radius) {
-			outPoint = nearest;
-			float dist = sqrt(distSq);
-			if (dist > 0.0001f)
-				outNormal = d / dist;
-			else
-				outNormal = glm::vec3(0.0f, 0.0f, 1.0f);
-			return true;
-		}
+		if (glm::dot(d, d) < radius * radius)
+			best = wi;
+	}
+	if (best >= 0) {
+		const WallBox& w = walls[best];
+		glm::vec3 half = w.size * 0.5f;
+		glm::vec3 nearest = glm::clamp(pos, w.center - half, w.center + half);
+		glm::vec3 d = pos - nearest;
+		float dist = sqrt(glm::dot(d, d));
+		outPoint = nearest;
+		if (dist > 0.0001f)
+			outNormal = d / dist;
+		else
+			outNormal = glm::vec3(0.0f, 0.0f, 1.0f);
+		return true;
 	}
 	return door_hit_point(pos, radius, outPoint, outNormal);  //--- 닫힌 문에도 물감이 묻음
 }
@@ -481,6 +576,8 @@ std::vector<glm::vec3> maze_break_walls(const glm::vec3& center, float radius, s
 			broken.push_back(w.center);
 			if (outSizes) outSizes->push_back(w.size);
 			walls.erase(walls.begin() + i);
+			wallsDirty = true;
+			gridDirty = true;
 			continue;
 		}
 		i++;
@@ -490,6 +587,37 @@ std::vector<glm::vec3> maze_break_walls(const glm::vec3& center, float radius, s
 
 
 // ========================= 미로 그리는 용도 =========================
+
+//--- 벽마다 단위 큐브를 (크기 배 + 가운데 위치)로 옮긴 정점을 이어 붙여 VBO 하나로 만든다.
+//--- 벽은 축에 나란한 상자라 크기만 늘려도 법선 방향은 그대로다.
+static void rebuild_wall_mesh() {
+	std::vector<GLfloat> d;
+	d.reserve(walls.size() * cubeData.size());
+	for (const WallBox& w : walls) {
+		for (size_t k = 0; k + 5 < cubeData.size(); k += 6) {
+			d.push_back(w.center.x + cubeData[k + 0] * w.size.x);
+			d.push_back(w.center.y + cubeData[k + 1] * w.size.y);
+			d.push_back(w.center.z + cubeData[k + 2] * w.size.z);
+			d.push_back(cubeData[k + 3]);
+			d.push_back(cubeData[k + 4]);
+			d.push_back(cubeData[k + 5]);
+		}
+	}
+	if (wallVao == 0) {
+		glGenVertexArrays(1, &wallVao);
+		glGenBuffers(1, &wallVbo);
+		glBindVertexArray(wallVao);
+		glBindBuffer(GL_ARRAY_BUFFER, wallVbo);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat), (void*)(3 * sizeof(GLfloat)));
+		glEnableVertexAttribArray(1);
+	}
+	glBindBuffer(GL_ARRAY_BUFFER, wallVbo);
+	glBufferData(GL_ARRAY_BUFFER, d.size() * sizeof(GLfloat), d.data(), GL_STATIC_DRAW);
+	wallVertexCount = (int)(d.size() / 6);
+	wallsDirty = false;
+}
 
 void draw_maze(Shader* shader) {
 	glBindVertexArray(vao);
@@ -501,11 +629,12 @@ void draw_maze(Shader* shader) {
 	shader->setVec3("topColor", FLOOR_COLOR);
 	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
+	if (wallsDirty)
+		rebuild_wall_mesh();
+
 	shader->setVec3("objectColor", WALL_COLOR);
 	shader->setVec3("topColor", WALL_TOP_COLOR);
-	for (const WallBox& w : walls) {
-		glm::mat4 model = glm::translate(glm::mat4(1.0f), w.center) * glm::scale(glm::mat4(1.0f), w.size);
-		shader->setMat4("model", model);
-		glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-	}
+	shader->setMat4("model", glm::mat4(1.0f));   //--- 정점이 이미 월드 좌표라 모델 행렬은 단위 행렬
+	glBindVertexArray(wallVao);
+	glDrawArrays(GL_TRIANGLES, 0, wallVertexCount);
 }

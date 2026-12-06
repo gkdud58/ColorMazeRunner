@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <string>
+#include <unordered_map>
 #include <GL/glew.h>
 #include <gl/glm/glm.hpp>
 
@@ -18,4 +19,9 @@ public:
 	void setMat4(const std::string& name, const glm::mat4& value) const;
 
 	void setFloat(const std::string& name, float value) const;
+
+private:
+	//--- 최적화: glGetUniformLocation은 드라이버에서 이름을 찾는 느린 호출이라, 한 번 찾은 위치는 기억해 두고 다시 씀
+	mutable std::unordered_map<std::string, GLint> uniformCache;
+	GLint loc(const std::string& name) const;
 };

@@ -10,7 +10,7 @@
 #include <gl/glm/gtc/matrix_transform.hpp>
 
 namespace {
-	const int   lenstexture = 768; // 렌즈 텍스처 해상도 (클수록 선명하지만 느려짐)
+	const int   lenstexture = 512; // 렌즈 텍스처 해상도 (클수록 선명하지만 느려짐). 렌즈는 화면에서 지름 약 324px(1080p)라 512면 충분, 768은 내장 그래픽에서 느려서 줄임
 	const float lenszoom = 10.0f; // 렌즈 안쪽 확대 정도 (작을수록 많이 확대)
 	const float lens_ratio = 0.15f; // 화면 높이 대비 렌즈 원 반지름
 
