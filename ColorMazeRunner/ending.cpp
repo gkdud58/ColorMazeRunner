@@ -1,4 +1,4 @@
-﻿#include "ending.h"
+#include "ending.h"
 #include "camera.h"
 #include "Shader.h"
 #include "sound.h"
@@ -12,24 +12,24 @@
 
 namespace {
 	//====================== 엔딩 조절은 여기서 ======================
-	//--- 출구: 미로 위쪽(z = -100) 벽의 x 40~50 틈. 여기를 지나 미로 밖으로 나가면 엔딩
+	// 출구: 미로 위쪽(z=-100) 벽의 x 40~50 틈
 	const float EXIT_X_MIN = 38.0f, EXIT_X_MAX = 52.0f;
 	const float EXIT_Z = -101.0f;
 
-	const char* ENDING_SONG = "Resources/ending.mp3";  //--- 엔딩곡: Backrooms OST - The Word Becomes Flesh (Credits Track)
+	const char* ENDING_SONG = "Resources/ending.mp3";  // 엔딩곡
 	const float ENDING_SONG_VOLUME = 0.7f;
 
-	const float WALK_TIME = 1.6f;        //--- 출구 밖으로 걸어나가는 시간
-	const float WALK_DIST = 7.0f;        //--- 걸어나가는 거리
-	const float RISE_TIME = 5.0f;        //--- 위로 올라가며 내려다보게 되는 시간
-	const float TOP_FOV = 60.0f;         //--- 다 올라갔을 때 시야각
-	const float TOP_HEIGHT = 205.0f;     //--- 미로 전체(-100~100)가 화면에 들어오는 높이 (시야각 60 기준)
-	const float CLEAR_SHOW_AT = WALK_TIME + RISE_TIME - 0.8f;  //--- 다 올라가기 조금 전에 CLEAR 글자 등장
+	const float WALK_TIME = 1.6f;        // 출구 밖으로 걸어나가는 시간
+	const float WALK_DIST = 7.0f;        // 걸어나가는 거리
+	const float RISE_TIME = 5.0f;        // 위로 올라가며 내려다보게 되는 시간
+	const float TOP_FOV = 60.0f;         // 다 올라갔을 때 시야각
+	const float TOP_HEIGHT = 205.0f;     // 미로 전체가 화면에 들어오는 높이
+	const float CLEAR_SHOW_AT = WALK_TIME + RISE_TIME - 0.8f;  // 다 올라가기 조금 전에 CLEAR 글자 등장
 
-	//--- 상태
+	// 상태
 	bool active = false;
-	float endTime = 0.0f;       //--- 엔딩 시작 후 흐른 시간
-	float playTime = 0.0f;      //--- 게임 시작부터 탈출까지 걸린 시간 (클리어 시간)
+	float endTime = 0.0f;       // 엔딩 시작 후 흐른 시간
+	float playTime = 0.0f;      // 게임 시작부터 탈출까지 걸린 시간 (클리어 시간)
 	glm::vec3 startPos, walkEnd;
 	float startYaw = -90.0f, startPitch = 0.0f, startFov = 75.0f;
 	Camera* camRef = nullptr;
@@ -38,7 +38,7 @@ namespace {
 	float smooth(float t) { t = clamp01(t); return t * t * (3.0f - 2.0f * t); }
 	float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 
-	//--- 5x7 픽셀 글자 (필요한 글자만). '#'가 칠해지는 칸
+	// 5x7 픽셀 글자 (필요한 글자만). '#'가 칠해지는 칸
 	struct Glyph { char c; const char* rows[7]; };
 	const Glyph FONT[] = {
 		{ 'C', { " ### ", "#   #", "#    ", "#    ", "#    ", "#   #", " ### " } },
@@ -65,17 +65,17 @@ namespace {
 	const Glyph* findGlyph(char c) {
 		for (const Glyph& g : FONT)
 			if (g.c == c) return &g;
-		return nullptr;  //--- 띄어쓰기 등은 빈칸
+		return nullptr;  // 띄어쓰기 등은 빈칸
 	}
 
-	//--- 글자 하나 = 5칸 + 1칸 띄움
+	// 글자 하나 = 5칸 + 1칸 띄움
 	float textWidth(const char* s, float px) {
 		int n = 0;
 		for (const char* p = s; *p; p++) n++;
 		return n > 0 ? (n * 6 - 1) * px : 0.0f;
 	}
 
-	//--- 게임 물감 색 (CLEAR 글자마다 다른 색)
+	// 게임 물감 색 (CLEAR 글자마다 다른 색)
 	const glm::vec3 LETTER_COLORS[] = {
 		glm::vec3(1.0f, 0.37f, 0.47f), glm::vec3(1.0f, 0.55f, 0.26f), glm::vec3(1.0f, 0.79f, 0.24f),
 		glm::vec3(0.36f, 0.78f, 0.42f), glm::vec3(0.24f, 0.76f, 0.83f),
@@ -108,18 +108,18 @@ namespace {
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
 
-	//--- 글자 하나를 픽셀 네모로 그림. (x, y): 글자 왼쪽 아래, scale: 가운데 기준 크기 (튀어나오는 연출)
+	// 글자 하나를 픽셀 네모로 그림 (x,y: 왼쪽 아래, scale: 가운데 기준 크기)
 	void drawGlyph(char c, float x, float y, float px, const glm::vec3& color, float scale) {
 		const Glyph* g = findGlyph(c);
 		if (!g || scale <= 0.0f) return;
-		float cx = x + 2.5f * px, cy = y + 3.5f * px;   //--- 글자 가운데
+		float cx = x + 2.5f * px, cy = y + 3.5f * px;   // 글자 가운데
 		float sp = px * scale;
 		for (int r = 0; r < 7; r++)
 			for (int k = 0; k < 5; k++) {
 				if (g->rows[r][k] != '#') continue;
 				float gx = cx + (k - 2.5f) * sp;
 				float gy = cy + (3.5f - r - 1.0f) * sp;
-				rect(gx + sp * 0.12f, gy - sp * 0.12f, sp * 0.9f, sp * 0.9f, glm::vec3(0.0f));  //--- 그림자
+				rect(gx + sp * 0.12f, gy - sp * 0.12f, sp * 0.9f, sp * 0.9f, glm::vec3(0.0f));  // 그림자
 				rect(gx, gy, sp * 0.9f, sp * 0.9f, color);
 			}
 	}
@@ -134,18 +134,18 @@ namespace {
 		endTime = 0.0f;
 		camRef = cam;
 		startPos = cam->position;
-		walkEnd = startPos + glm::vec3(0.0f, 0.0f, -WALK_DIST);  //--- 출구는 -z 쪽
+		walkEnd = startPos + glm::vec3(0.0f, 0.0f, -WALK_DIST);  // 출구는 -z 쪽
 		startYaw = cam->yaw;
 		startPitch = cam->pitch;
 		startFov = cam->fov;
-		cam->bobBlend = 0.0f;  //--- 걷는 흔들림 끔
+		cam->bobBlend = 0.0f;  // 걷는 흔들림 끔
 
-		//--- 배경음악을 엔딩곡으로 바꾸고, 중간중간 나오던 웃음소리는 끔
+		// 배경음악을 엔딩곡으로 바꾸고, 중간중간 나오던 웃음소리는 끔
 		sound_play_bgm(ENDING_SONG, ENDING_SONG_VOLUME);
 		sound_set_random("", 0.0f, 0.0f);
 	}
 
-	//--- 각도 보간 (yaw가 -90 근처로 가장 짧게 돌도록)
+	// 각도 보간 (yaw가 -90 근처로 가장 짧게 돌도록)
 	float lerpAngle(float a, float b, float t) {
 		float d = fmodf(b - a + 540.0f, 360.0f) - 180.0f;
 		return a + d * t;
@@ -176,7 +176,7 @@ bool update_ending(float dt, Camera* cam)
 	endTime += dt;
 
 	if (endTime < WALK_TIME) {
-		//--- 1) 출구 밖으로 걸어나가며 앞(-z)을 바라봄
+		// 1) 출구 밖으로 걸어나가며 앞(-z)을 바라봄
 		float t = smooth(endTime / WALK_TIME);
 		cam->position = glm::mix(startPos, walkEnd, t);
 		cam->yaw = lerpAngle(startYaw, -90.0f, t);
@@ -184,13 +184,13 @@ bool update_ending(float dt, Camera* cam)
 		cam->fov = lerpf(startFov, 75.0f, t);
 	}
 	else {
-		//--- 2) 위로 올라가면서 미로 가운데 위로 이동, 고개는 점점 아래로
+		// 2) 위로 올라가면서 미로 가운데 위로 이동, 고개는 점점 아래로
 		float t = clamp01((endTime - WALK_TIME) / RISE_TIME);
-		float up = 1.0f - (1.0f - t) * (1.0f - t);   //--- 처음엔 빨리 올라가고 끝에서 천천히
+		float up = 1.0f - (1.0f - t) * (1.0f - t);   // 처음엔 빨리 올라가고 끝에서 천천히
 		float slide = smooth(t);
 		glm::vec3 top(0.0f, TOP_HEIGHT, 0.0f);
 		cam->position = glm::vec3(lerpf(walkEnd.x, top.x, slide), lerpf(walkEnd.y, top.y, up), lerpf(walkEnd.z, top.z, slide));
-		cam->yaw = -90.0f;                            //--- 화면 위쪽 = -z (미니맵과 같은 방향)
+		cam->yaw = -90.0f;                            // 화면 위쪽 = -z (미니맵과 같은 방향)
 		cam->pitch = lerpf(0.0f, -89.5f, smooth(t * 1.15f));
 		cam->fov = lerpf(75.0f, TOP_FOV, slide);
 	}
@@ -213,7 +213,7 @@ void draw_ending(Shader* shader, int screenW, int screenH)
 {
 	if (!active || endTime < CLEAR_SHOW_AT)
 		return;
-	float e = endTime - CLEAR_SHOW_AT;   //--- CLEAR 등장 후 흐른 시간
+	float e = endTime - CLEAR_SHOW_AT;   // CLEAR 등장 후 흐른 시간
 
 	hud = shader;
 	hud->use();
@@ -227,7 +227,7 @@ void draw_ending(Shader* shader, int screenW, int screenH)
 
 	float W = (float)screenW, H = (float)screenH;
 
-	//--- 화면을 살짝 어둡게 (셰이더 알파가 항상 1이라 고정 알파로 섞음)
+	// 화면을 살짝 어둡게 (셰이더 알파가 항상 1이라 고정 알파로 섞음)
 	glEnable(GL_BLEND);
 	glBlendColor(0.0f, 0.0f, 0.0f, 0.5f * clamp01(e / 1.0f));
 	glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
@@ -235,19 +235,19 @@ void draw_ending(Shader* shader, int screenW, int screenH)
 	glDisable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-	//--- CLEAR: 글자마다 물감 색, 하나씩 통통 튀어나옴
+	// CLEAR: 글자마다 물감 색, 하나씩 통통 튀어나옴
 	const char* word = "CLEAR";
-	float px = H * 0.032f;                              //--- 글자 픽셀 하나 크기 (화면 높이에 맞춤)
+	float px = H * 0.032f;                              // 글자 픽셀 하나 크기 (화면 높이에 맞춤)
 	float wordW = textWidth(word, px);
 	float x0 = (W - wordW) * 0.5f;
 	float y0 = H * 0.55f;
 	for (int i = 0; word[i]; i++) {
 		float t = clamp01((e - 0.3f - i * 0.12f) / 0.35f);
-		float scale = t <= 0.0f ? 0.0f : 1.0f + 0.35f * sinf(t * 3.14159f);   //--- 커졌다가 제자리로
+		float scale = t <= 0.0f ? 0.0f : 1.0f + 0.35f * sinf(t * 3.14159f);   // 커졌다가 제자리로
 		drawGlyph(word[i], x0 + i * 6 * px, y0, px, LETTER_COLORS[i], scale);
 	}
 
-	//--- 클리어 시간: TIME mm:ss
+	// 클리어 시간: TIME mm:ss
 	if (e > 1.2f) {
 		int total = (int)playTime;
 		char buf[32];

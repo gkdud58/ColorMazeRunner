@@ -1,4 +1,4 @@
-﻿#include "Shader.h"
+#include "Shader.h"
 #include "door.h"
 
 #include <cstdio>
@@ -299,13 +299,12 @@ void apply_manual_walls() {
 
 // ========================= 벽 목록 / 벽 추가 여기서 =========================
 // 벽은 전부 상자 하나(가운데 위치 + 크기)로 표현한다.
-// 그리기(draw_maze)와 충돌 검사(maze_is_blocked)가 이 목록 하나를 같이 쓰므로
-// 여기서 벽을 추가/수정하면 화면과 충돌이 항상 똑같이 맞는다.
+// 그리기와 충돌 검사가 이 목록 하나를 같이 씀
 
 struct WallBox {
 	glm::vec3 center;
 	glm::vec3 size;
-	bool breakable = true;  //--- C4로 부술 수 있는지 (바깥 벽은 false)
+	bool breakable = true;  // C4로 부술 수 있는지 (바깥 벽은 false)
 };
 
 std::vector<WallBox> walls;
@@ -357,7 +356,7 @@ void build_walls() {
 
 
 // ========================= 충돌 검사 =========================
-// 플레이어를 위에서 본 원(반지름 PLAYER_RADIUS)으로 보고, 벽 상자와 겹치는지 xz 평면에서 검사한다.
+// 플레이어를 반지름 PLAYER_RADIUS인 원으로 보고 xz 평면에서 검사
 
 const float PLAYER_RADIUS = 0.5f;  // 클수록 벽에서 멀리 멈춤
 
@@ -430,12 +429,11 @@ bool maze_is_blocked(const glm::vec3& pos) {
 		if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS)
 			return true;
 	}
-	return door_blocked_xz(pos, PLAYER_RADIUS);  //--- 닫힌 문도 벽처럼
+	return door_blocked_xz(pos, PLAYER_RADIUS);  // 닫힌 문도 벽처럼
 }
 
 // ========================= 길찾기 (BFS) =========================
-// 몬스터가 미로 벽을 알고 플레이어를 쫓아오게 하는 데 씀: 월드 좌표 -> 미로 칸(row,col) 변환 뒤,
-// 칸 그래프(grid[].wall)에서 BFS로 최단 경로를 구해 바로 다음에 가야 할 칸의 중심 좌표를 돌려준다.
+// 몬스터가 벽을 알고 플레이어를 쫓아오게 하는 BFS 길찾기
 
 int world_to_col(const glm::vec3& pos) {
 	int col = (int)roundf((pos.x + MAZE_SIZE / 2.0f - WAY_WIDE / 2.0f) / WAY_WIDE);
@@ -447,8 +445,7 @@ int world_to_row(const glm::vec3& pos) {
 	return glm::clamp(row, 0, GRID_N - 1);
 }
 
-//--- from이 속한 칸에서 to가 속한 칸까지 가는 길의 첫 걸음(다음 칸의 중심)을 outNext에 담아 돌려준다.
-//--- 이미 같은 칸이면 to를 그대로 돌려줌. 경로가 없으면(이 미로에서는 생길 수 없음) false.
+// from -> to로 가는 BFS 경로의 첫 걸음(다음 칸 중심)을 outNext에 담아 돌려준다
 bool maze_next_step(const glm::vec3& from, const glm::vec3& to, glm::vec3& outNext) {
 	int startRow = world_to_row(from), startCol = world_to_col(from);
 	int goalRow = world_to_row(to), goalCol = world_to_col(to);
@@ -480,7 +477,7 @@ bool maze_next_step(const glm::vec3& from, const glm::vec3& to, glm::vec3& outNe
 		}
 		for (int dir = 0; dir < 4; dir++) {
 			if (grid[cur.row][cur.col].wall[dir])
-				continue;  //--- 벽이 있으면 그 방향으로는 못 지나감
+				continue;  // 벽이 있으면 그 방향으로는 못 지나감
 			int nr = cur.row + dir_row[dir];
 			int nc = cur.col + dir_col[dir];
 			if (nr < 0 || nr >= GRID_N || nc < 0 || nc >= GRID_N || visited[nr][nc])
@@ -495,7 +492,7 @@ bool maze_next_step(const glm::vec3& from, const glm::vec3& to, glm::vec3& outNe
 	if (!found)
 		return false;
 
-	//--- goal에서 역추적해서 start 바로 다음 칸을 찾음
+	// goal에서 역추적해서 start 바로 다음 칸을 찾음
 	int row = goalRow, col = goalCol;
 	int prevRow = goalRow, prevCol = goalCol;
 	while (!(row == startRow && col == startCol)) {
@@ -511,7 +508,7 @@ bool maze_next_step(const glm::vec3& from, const glm::vec3& to, glm::vec3& outNe
 	return true;
 }
 
-//--- 작은 공(총알 등)이 벽에 닿았는지: 3D로 검사 (벽 높이도 봄)
+// 작은 공(총알 등)이 벽에 닿았는지: 3D로 검사 (벽 높이도 봄)
 bool maze_blocked_at(const glm::vec3& pos, float radius) {
 	int x0, x1, z0, z1;
 	if (wall_cell_range(pos, radius, x0, x1, z0, z1))
@@ -526,10 +523,10 @@ bool maze_blocked_at(const glm::vec3& pos, float radius) {
 			return true;
 	}
 	glm::vec3 hp, hn;
-	return door_hit_point(pos, radius, hp, hn);  //--- 닫힌 문도 벽처럼
+	return door_hit_point(pos, radius, hp, hn);  // 닫힌 문도 벽처럼
 }
 
-//--- 총알이 벽에 닿은 정확한 위치(hitPoint)와 벽이 바라보는 방향(hitNormal)을 구한다. 데칼 찍을 때 씀.
+// 총알이 닿은 위치/법선을 구한다 (데칼용)
 bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal) {
 	//--- 원래처럼 "목록에서 가장 앞에 있는 벽"을 고르려고, 주변 칸의 벽 중 번호가 가장 작은 것을 찾음
 	int best = -1;
@@ -560,11 +557,11 @@ bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint
 			outNormal = glm::vec3(0.0f, 0.0f, 1.0f);
 		return true;
 	}
-	return door_hit_point(pos, radius, outPoint, outNormal);  //--- 닫힌 문에도 물감이 묻음
+	return door_hit_point(pos, radius, outPoint, outNormal);  // 닫힌 문에도 물감이 묻음
 }
 
 
-//--- C4 폭발: center에서 radius 안에 닿는 안쪽 벽을 없앤다. 부서진 벽의 가운데/크기를 돌려줌 (파편 연출용)
+// C4 폭발: radius 안의 벽을 없애고 부서진 벽의 위치/크기를 돌려줌 (파편 연출용)
 std::vector<glm::vec3> maze_break_walls(const glm::vec3& center, float radius, std::vector<glm::vec3>* outSizes) {
 	std::vector<glm::vec3> broken;
 	for (size_t i = 0; i < walls.size();) {

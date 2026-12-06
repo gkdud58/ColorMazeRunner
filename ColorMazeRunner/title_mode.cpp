@@ -40,7 +40,7 @@ namespace {
 		return tex;
 	}
 
-	//--- 화면 픽셀 좌표에 그릴 사각형 하나 (위치3 + 법선3(안 씀) + uv2)
+	// 화면 픽셀 좌표에 그릴 사각형 하나 (위치3 + 법선3(안 씀) + uv2)
 	GLuint make_quad()
 	{
 		float d[] = {

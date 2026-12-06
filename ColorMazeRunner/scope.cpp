@@ -50,7 +50,7 @@ void init_scope()
 
 	glGenTextures(1, &fboTex);
 	glBindTexture(GL_TEXTURE_2D, fboTex);
-	//--- RGBA로: 알파 채널에 "이 픽셀은 이미 보색이니 렌즈에서 반전하지 마라"는 표시를 담아 보냄
+	// 알파 채널에 "이미 보색이니 반전하지 마라" 표시를 담아 보냄
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, lenstexture, lenstexture, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -71,7 +71,7 @@ void init_scope()
 
 void draw_scopelens(SceneDrawFn drawScene, const Camera* camera, int screenW, int screenH, float aimAmount)
 {
-	//--- 1) 렌즈 텍스처에 장면을 확대된 FOV로 한 번 더 그린다
+	// 1) 렌즈 텍스처에 장면을 확대된 FOV로 한 번 더 그린다
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 	glViewport(0, 0, lenstexture, lenstexture);
 	glClearColor(0.02f, 0.02f, 0.03f, 1.0f);
@@ -84,7 +84,7 @@ void draw_scopelens(SceneDrawFn drawScene, const Camera* camera, int screenW, in
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glViewport(0, 0, screenW, screenH);
 
-	//--- 2) 그 텍스처를 화면 가운데 원 안에 뒤집어서(반전) 띄운다
+	// 2) 그 텍스처를 화면 가운데 원 안에 뒤집어서(반전) 띄운다
 	float radius = screenH * lens_ratio * aimAmount;
 	glm::vec3 center(screenW * 0.5f, screenH * 0.5f, 0.0f);
 

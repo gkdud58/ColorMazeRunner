@@ -1,4 +1,4 @@
-﻿#include <GL/glew.h>
+#include <GL/glew.h>
 #include <GL/glfw3.h>
 
 #include "game_framework.h"
@@ -82,14 +82,14 @@ int main(int argc, char** argv)
 	glfwSetCursorPosCallback(window, cursor_callback);
 	glfwSetScrollCallback(window, scroll_callback);
 
-	//--- 커서를 숨기고 창 안에 가둔다 (FPS 방식)
+	// 커서를 숨기고 창 안에 가둔다 (FPS 방식)
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
-	sound_init();                  //--- 사운드 엔진 켜기 (실패해도 게임은 소리 없이 돌아감)
-	sound_play_bgm("Resources/bgm.mp3", 0.60f);  //--- 배경음악 (계속 반복)
-	sound_set_random("Resources/laugh.mp3", 40.0f, 90.0f, 0.7f);  //--- 배경음악 중간중간 아이 웃음소리 (40~90초마다)
+	sound_init();                  // 사운드 엔진 켜기 (실패해도 게임은 소리 없이 돌아감)
+	sound_play_bgm("Resources/bgm.mp3", 0.60f);  // 배경음악 (계속 반복)
+	sound_set_random("Resources/laugh.mp3", 40.0f, 90.0f, 0.7f);  // 배경음악 중간중간 아이 웃음소리 (40~90초마다)
 
-	change_mode(new playmode());  //--- 타이틀 화면(2D press 화면) 없이, playmode 안의 3D 타이틀씬부터 시작
+	change_mode(new playmode());  // 타이틀 화면(2D press 화면) 없이, playmode 안의 3D 타이틀씬부터 시작
 
 	double lastTime = glfwGetTime();
 

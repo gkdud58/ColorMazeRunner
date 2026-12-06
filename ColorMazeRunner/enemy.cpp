@@ -150,7 +150,7 @@ void appendBox(std::vector<float>& verts, glm::vec3 center, glm::vec3 size, glm:
 		return glm::vec4(u0, v0, u1, v1);
 		};
 
-	//--- 마크 스킨 표준 박스 UV 펼침 공식 (top/bottom/right/front/left/back)
+	// 마크 스킨 표준 박스 UV 펼침 공식
 	glm::vec4 topUV = uvOf(u + d, v, w, d);
 	glm::vec4 botUV = uvOf(u + d + w, v, w, d);
 	glm::vec4 rightUV = uvOf(u, v + d, d, h);
@@ -178,7 +178,7 @@ void appendBox(std::vector<float>& verts, glm::vec3 center, glm::vec3 size, glm:
 	quad({ c.x + hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z + hz }, { c.x + hx,c.y + hy,c.z + hz }, { c.x + hx,c.y + hy,c.z - hz }, leftUV);  // +x
 }
 
-//--- 엔더맨/크리퍼 템플릿처럼 "십자 모양 전개도"(위/왼쪽/정면/오른쪽/뒤/아래가 4x3 칸)로 그려진 이미지용
+// 십자 모양 전개도(4x3 칸)로 그려진 이미지용
 void appendBoxCross(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,
 	glm::vec2 crossOrigin, glm::vec2 crossSize, float texW, float texH) {
 	float hx = size.x * 0.5f, hy = size.y * 0.5f, hz = size.z * 0.5f;
@@ -220,7 +220,7 @@ void appendBoxCross(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,
 	quad({ c.x + hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z + hz }, { c.x + hx,c.y + hy,c.z + hz }, { c.x + hx,c.y + hy,c.z - hz }, rightUV);
 }
 
-//--- 템플릿의 평평한 조각(몸통/팔다리) 하나를 큐브 6면에 그대로(똑같이) 입힘
+// 템플릿의 평평한 조각(몸통/팔다리) 하나를 큐브 6면에 그대로(똑같이) 입힘
 void appendBoxFlat(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,
 	glm::vec2 uvPixelMin, glm::vec2 uvPixelMax, float texW, float texH) {
 	float hx = size.x * 0.5f, hy = size.y * 0.5f, hz = size.z * 0.5f;
@@ -246,7 +246,7 @@ void appendBoxFlat(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,
 	quad({ c.x + hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z + hz }, { c.x + hx,c.y + hy,c.z + hz }, { c.x + hx,c.y + hy,c.z - hz }); // 오른쪽
 }
 
-//--- 원본 도안에서 6면 조각을 각각 직접 잘라 큐브 6면에 그대로 붙임 (면마다 다른 그림)
+// 원본 도안의 6면 조각을 큐브 6면에 그대로 붙임
 void appendBoxFaces(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,
 	glm::vec4 topPx, glm::vec4 botPx, glm::vec4 leftPx, glm::vec4 frontPx, glm::vec4 rightPx, glm::vec4 backPx,
 	float texW, float texH) {
@@ -278,7 +278,7 @@ void appendBoxFaces(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,
 	quad({ c.x + hx,c.y - hy,c.z - hz }, { c.x + hx,c.y - hy,c.z + hz }, { c.x + hx,c.y + hy,c.z + hz }, { c.x + hx,c.y + hy,c.z - hz }, uvOf(rightPx));
 }
 
-//--- 원본 도안에서 좌/정면/우/뒤 4조각을 각각 붙임 (위/아래는 정면 재사용, 몸통용)
+// 원본 도안에서 좌/정면/우/뒤 4조각을 각각 붙임 (위/아래는 정면 재사용, 몸통용)
 void appendBoxSides(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,
 	glm::vec4 leftPx, glm::vec4 frontPx, glm::vec4 rightPx, glm::vec4 backPx,
 	float texW, float texH) {
@@ -356,7 +356,7 @@ void init_criper_texture(const char* textureFile, GLuint& outTexture) {
 
 	std::vector<float> verts;
 
-	//--- 원본 criper.png 도안을 직접 사용: 머리 6면/몸통 4면/다리 4개 각각 자기 조각으로
+	// 원본 criper.png 도안 그대로: 머리/몸통/다리 각자 자기 조각
 	appendBoxFaces(verts, glm::vec3(0, 22, 0), glm::vec3(8, 8, 8),
 		glm::vec4(280, 30, 400, 150),    // 위
 		glm::vec4(280, 430, 400, 550),   // 아래
@@ -373,7 +373,7 @@ void init_criper_texture(const char* textureFile, GLuint& outTexture) {
 		glm::vec4(1382, 233, 1526, 492),  // 뒤
 		texW, texH);                      // 몸통 (좌우 조각 비율에 맞춰 depth를 4->6으로 늘림)
 
-	//--- "다리 조각"이라 생각했던 영역이 실은 미니 얼굴 십자 모양이라 지저분하게 나옴 -> 몸통의 깨끗한 초록 질감 재사용
+	// 다리 조각 영역은 지저분하게 나와서 몸통 질감 재사용
 	appendBoxFlat(verts, glm::vec3(2.5f, 3, 2.5f), glm::vec3(4, 6, 4), glm::vec2(960, 250), glm::vec2(1060, 350), texW, texH);   // 다리1
 	appendBoxFlat(verts, glm::vec3(-2.5f, 3, 2.5f), glm::vec3(4, 6, 4), glm::vec2(1100, 250), glm::vec2(1200, 350), texW, texH); // 다리2
 	appendBoxFlat(verts, glm::vec3(2.5f, 3, -2.5f), glm::vec3(4, 6, 4), glm::vec2(1240, 250), glm::vec2(1340, 350), texW, texH); // 다리3
@@ -424,7 +424,7 @@ void init_enderman_texture(const char* textureFile, GLuint& outTexture) {
 
 	std::vector<float> verts;
 
-	//--- 압축 아틀라스(좀비와 같은 방식) 전용 enderman_simple.png 사용
+	// 압축 아틀라스(좀비와 같은 방식) 전용 enderman_simple.png 사용
 	appendBox(verts, glm::vec3(0, 46, 0), glm::vec3(8, 8, 8), glm::vec2(0, 0), texW, texH);      // 머리
 	appendBox(verts, glm::vec3(0, 36, 0), glm::vec3(8, 12, 4), glm::vec2(16, 16), texW, texH);   // 몸통
 	appendBox(verts, glm::vec3(-5, 27, 0), glm::vec3(2, 30, 2), glm::vec2(40, 16), texW, texH);  // 오른팔
@@ -511,7 +511,7 @@ void draw_zombie_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 	glDrawArrays(GL_TRIANGLES, PART_VERTS * 5, PART_VERTS);
 }
 
-//--- pivot을 기준으로 X축으로 swing도만큼 회전시키는 다리 하나 그리기 (다리 윗부분 = 엉덩이 관절)
+// pivot 기준 X축으로 swing도만큼 회전시키는 다리 하나 그리기
 void drawLegPart(Shader* shader, GLuint vao, const glm::mat4& base, int partIndex, int partVerts, glm::vec3 pivot, float swingDeg) {
 	glm::mat4 legXform = glm::translate(glm::mat4(1.0f), pivot)
 		* glm::rotate(glm::mat4(1.0f), glm::radians(swingDeg), glm::vec3(1.0f, 0.0f, 0.0f))
@@ -529,14 +529,14 @@ void draw_criper_textured(Shader* shader, glm::vec3 worldPos, float facingDeg) {
 		* glm::rotate(glm::mat4(1.0f), glm::radians(facingDeg), glm::vec3(0.0f, 1.0f, 0.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(0.13f));
 
-	//--- 머리 + 몸통
+	// 머리 + 몸통
 	glBindVertexArray(criperVao);
 	shader->setMat4("modelTransform", base);
 	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 2);
 
-	//--- 다리 4개: 사족보행처럼 대각선으로 마주보는 다리끼리 같이 움직임
-	//--- 다리 중심(로컬): 1=(2.5,3,2.5) 뒤오른, 2=(-2.5,3,2.5) 뒤왼, 3=(2.5,3,-2.5) 앞오른, 4=(-2.5,3,-2.5) 앞왼 (다리 윗부분 y=6이 엉덩이)
-	float legSwing = sin((float)glfwGetTime() * 4.0f) * 18.0f;  //--- 회전각 줄임 (기존 30도)
+	// 다리 4개: 사족보행처럼 대각선으로 마주보는 다리끼리 같이 움직임
+	// 다리 중심(로컬): 1=뒤오른 2=뒤왼 3=앞오른 4=앞왼
+	float legSwing = sin((float)glfwGetTime() * 4.0f) * 18.0f;  // 회전각 줄임 (기존 30도)
 	drawLegPart(shader, criperVao, base, 2, PART_VERTS, glm::vec3(2.5f, 6.0f, 2.5f), -legSwing);   // 뒤오른다리
 	drawLegPart(shader, criperVao, base, 3, PART_VERTS, glm::vec3(-2.5f, 6.0f, 2.5f), legSwing);   // 뒤왼다리
 	drawLegPart(shader, criperVao, base, 4, PART_VERTS, glm::vec3(2.5f, 6.0f, -2.5f), legSwing);   // 앞오른다리
@@ -551,14 +551,14 @@ void draw_enderman_textured(Shader* shader, glm::vec3 worldPos, float facingDeg)
 		* glm::rotate(glm::mat4(1.0f), glm::radians(facingDeg), glm::vec3(0.0f, 1.0f, 0.0f))
 		* glm::scale(glm::mat4(1.0f), glm::vec3(0.13f));
 
-	//--- 머리 + 몸통 (고정)
+	// 머리 + 몸통 (고정)
 	glBindVertexArray(endermanVao);
 	shader->setMat4("modelTransform", base);
 	glDrawArrays(GL_TRIANGLES, 0, PART_VERTS * 2);
 
-	//--- 팔다리: 좀비처럼 같은 쪽끼리 번갈아 움직이고, 팔은 같은 쪽 다리와 반대 방향으로 움직임
-	//--- 팔 윗부분(어깨) y=42, 다리 윗부분(엉덩이) y=30
-	float legSwing = sin((float)glfwGetTime() * 4.0f) * 18.0f;  //--- 회전각 줄임 (기존 30도)
+	// 팔다리: 같은 쪽끼리 번갈아, 팔은 다리와 반대 방향
+	// 팔 윗부분(어깨) y=42, 다리 윗부분(엉덩이) y=30
+	float legSwing = sin((float)glfwGetTime() * 4.0f) * 18.0f;  // 회전각 줄임 (기존 30도)
 	drawLegPart(shader, endermanVao, base, 2, PART_VERTS, glm::vec3(-5.0f, 42.0f, 0.0f), -legSwing);  // 오른팔 (오른다리랑 반대)
 	drawLegPart(shader, endermanVao, base, 3, PART_VERTS, glm::vec3(5.0f, 42.0f, 0.0f), legSwing);    // 왼팔 (왼다리랑 반대)
 	drawLegPart(shader, endermanVao, base, 4, PART_VERTS, glm::vec3(-2.0f, 30.0f, 0.0f), legSwing);   // 오른다리

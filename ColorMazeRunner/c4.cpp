@@ -1,4 +1,4 @@
-﻿#include "c4.h"
+#include "c4.h"
 #include "Shader.h"
 #include "sound.h"
 
@@ -13,37 +13,37 @@
 #include <gl/glm/glm.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
 
-bool maze_blocked_at(const glm::vec3& pos, float radius);                                                   //--- maze.cpp
-bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal);    //--- maze.cpp
-void monster_explosion(const glm::vec3& center, float radius, int damage);  //--- playmode.cpp
-std::vector<glm::vec3> maze_break_walls(const glm::vec3& center, float radius, std::vector<glm::vec3>* outSizes);  //--- maze.cpp
-void remove_decals_in_box(const glm::vec3& center, const glm::vec3& half);                                       //--- paint.cpp
-int monster_at(const glm::vec3& pos, float radius);                         //--- playmode.cpp: 닿은 몬스터 번호, 없으면 -1
-bool monster_position(int index, glm::vec3& outPos);                        //--- playmode.cpp: 살아 있으면 true
+bool maze_blocked_at(const glm::vec3& pos, float radius);                                                   // maze.cpp
+bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal);    // maze.cpp
+void monster_explosion(const glm::vec3& center, float radius, int damage);  // playmode.cpp
+std::vector<glm::vec3> maze_break_walls(const glm::vec3& center, float radius, std::vector<glm::vec3>* outSizes);  // maze.cpp
+void remove_decals_in_box(const glm::vec3& center, const glm::vec3& half);                                       // paint.cpp
+int monster_at(const glm::vec3& pos, float radius);                         // playmode.cpp: 닿은 몬스터 번호, 없으면 -1
+bool monster_position(int index, glm::vec3& outPos);                        // playmode.cpp: 살아 있으면 true
 
 namespace {
 	//====================== C4 조절은 여기서 ======================
-	const float C4_SCALE = 6.0f;           //--- obj가 0.2 크기라 키워서 씀 (붙었을 때 약 1.2 폭)
-	const float C4_FUSE_TIME = 3.0f;       //--- 어딘가에 붙은 뒤 몇 초 뒤 터질지
-	const float THROW_SPEED = 18.0f;       //--- 바라보는 방향으로 던지는 속도
-	const float THROW_UP = 4.0f;           //--- 살짝 위로 띄워서 포물선
-	const float THROW_GRAVITY = 20.0f;     //--- 떨어지는 정도 (점프 중력과 같음)
-	const float C4_RADIUS = 0.25f;         //--- 벽/몬스터에 닿았는지 볼 때 크기
-	const float STEP = 0.2f;               //--- 빨리 날아가도 벽을 뚫지 않게 이 거리씩 나눠서 검사
-	const float MONSTER_BODY_RADIUS = 0.6f;//--- 몬스터에 붙을 때 몸 표면까지 거리 (playmode의 충돌 반지름과 같게)
-	const float EXPLOSION_RADIUS = 10.0f;  //--- 이 거리 안의 몬스터가 피해를 받음
-	const float WALL_BREAK_RADIUS = 2.5f;  //--- 이 거리 안에 닿는 안쪽 벽이 부서짐 (붙은 벽 + 바로 옆 벽)
-	const int CHUNKS_PER_WALL = 14;        //--- 부서진 벽 하나당 튀는 벽 조각
-	const int EXPLOSION_DAMAGE = 70;       //--- 한가운데 피해 (멀수록 줄어듦, 몬스터 최대 체력 100)
-	//--- 폭발 연출 (개수/크기)
-	const int FIRE_COUNT = 9;              //--- 불덩어리 (겹쳐서 큰 불꽃)
-	const float FIRE_SIZE = 3.2f;          //--- 불덩어리 하나 최대 반지름
-	const int SPARK_COUNT = 60;            //--- 사방으로 튀는 불티
-	const int DEBRIS_COUNT = 16;           //--- 튀어 오르는 검은 파편
-	const int SMOKE_COUNT = 14;            //--- 뒤에 피어오르는 연기
+	const float C4_SCALE = 6.0f;           // obj가 0.2 크기라 키워서 씀 (붙었을 때 약 1.2 폭)
+	const float C4_FUSE_TIME = 3.0f;       // 어딘가에 붙은 뒤 몇 초 뒤 터질지
+	const float THROW_SPEED = 18.0f;       // 바라보는 방향으로 던지는 속도
+	const float THROW_UP = 4.0f;           // 살짝 위로 띄워서 포물선
+	const float THROW_GRAVITY = 20.0f;     // 떨어지는 정도 (점프 중력과 같음)
+	const float C4_RADIUS = 0.25f;         // 벽/몬스터에 닿았는지 볼 때 크기
+	const float STEP = 0.2f;               // 빨리 날아가도 벽을 뚫지 않게 이 거리씩 나눠서 검사
+	const float MONSTER_BODY_RADIUS = 0.6f;// 몬스터 몸 표면까지 거리
+	const float EXPLOSION_RADIUS = 10.0f;  // 이 거리 안의 몬스터가 피해를 받음
+	const float WALL_BREAK_RADIUS = 2.5f;  // 이 거리 안에 닿는 안쪽 벽이 부서짐 (붙은 벽 + 바로 옆 벽)
+	const int CHUNKS_PER_WALL = 14;        // 부서진 벽 하나당 튀는 벽 조각
+	const int EXPLOSION_DAMAGE = 70;       // 한가운데 피해 (멀수록 줄어듦, 몬스터 최대 체력 100)
+	// 폭발 연출 (개수/크기)
+	const int FIRE_COUNT = 9;              // 불덩어리 (겹쳐서 큰 불꽃)
+	const float FIRE_SIZE = 3.2f;          // 불덩어리 하나 최대 반지름
+	const int SPARK_COUNT = 60;            // 사방으로 튀는 불티
+	const int DEBRIS_COUNT = 16;           // 튀어 오르는 검은 파편
+	const int SMOKE_COUNT = 14;            // 뒤에 피어오르는 연기
 	const float PARTICLE_GRAVITY = 25.0f;
-	const float SHAKE_POWER = 0.45f;       //--- 화면 흔들림 세기 (바로 옆에서 터졌을 때)
-	const float SHAKE_RANGE = 45.0f;       //--- 이 거리보다 멀면 안 흔들림
+	const float SHAKE_POWER = 0.45f;       // 화면 흔들림 세기 (바로 옆에서 터졌을 때)
+	const float SHAKE_RANGE = 45.0f;       // 이 거리보다 멀면 안 흔들림
 	const float SHAKE_TIME = 0.6f;
 
 	//====================== 모델 (재질마다 색이 달라서 재질별로 나눠 그림) ======================
@@ -86,7 +86,7 @@ namespace {
 		if (!f) { printf("C4 모델 로드 실패: %s\n", objPath); return; }
 
 		std::vector<glm::vec3> pos, nor;
-		std::map<std::string, std::vector<float>> byMat;  //--- 재질 이름 -> 정점 데이터(위치3 + 법선3)
+		std::map<std::string, std::vector<float>> byMat;  // 재질 이름 -> 정점 데이터(위치3 + 법선3)
 		std::string cur = "C4_Body";
 		char line[512];
 		while (fgets(line, sizeof(line), f)) {
@@ -148,13 +148,13 @@ namespace {
 	//====================== 상태 ======================
 	struct Bomb {
 		glm::vec3 pos;
-		glm::vec3 vel;         //--- 날아가는 중일 때 속도
-		glm::vec3 normal;      //--- 붙은 면이 바라보는 방향 (C4 바닥면이 이 반대쪽으로 붙음)
-		float yaw;             //--- 던진 방향 (바닥에 붙었을 때 C4가 놓이는 방향)
-		float spin;            //--- 날아가면서 빙글빙글 도는 각도
-		bool stuck;            //--- 어딘가에 붙었는지
-		int monster;           //--- 몬스터에 붙었으면 그 번호 (-1이면 벽/바닥)
-		glm::vec3 monsterOffset;  //--- 몬스터 위치 기준으로 붙은 자리 (몬스터가 움직이면 따라감)
+		glm::vec3 vel;         // 날아가는 중일 때 속도
+		glm::vec3 normal;      // 붙은 면이 바라보는 방향 (C4 바닥면이 이 반대쪽으로 붙음)
+		float yaw;             // 던진 방향 (바닥에 붙었을 때 C4가 놓이는 방향)
+		float spin;            // 날아가면서 빙글빙글 도는 각도
+		bool stuck;            // 어딘가에 붙었는지
+		int monster;           // 몬스터에 붙었으면 그 번호 (-1이면 벽/바닥)
+		glm::vec3 monsterOffset;  // 몬스터 위치 기준으로 붙은 자리 (몬스터가 움직이면 따라감)
 		float timer;
 		float beepTimer;
 	};
@@ -162,11 +162,11 @@ namespace {
 	struct Particle {
 		PKind kind;
 		glm::vec3 pos, vel;
-		float t, life;      //--- 지난 시간 / 수명
-		float size;         //--- 기준 크기 (종류마다 커졌다 작아지는 모양이 다름)
-		float delay;        //--- 이 시간 지나야 보이기 시작 (연기는 불 뒤에)
+		float t, life;      // 지난 시간 / 수명
+		float size;         // 기준 크기 (종류마다 커졌다 작아지는 모양이 다름)
+		float delay;        // 이 시간 지나야 보이기 시작 (연기는 불 뒤에)
 	};
-	struct Blast { glm::vec3 pos; float t; };  //--- 화면 흔들림용
+	struct Blast { glm::vec3 pos; float t; };  // 화면 흔들림용
 
 	std::vector<Bomb> bombs;
 	std::vector<Particle> particles;
@@ -179,7 +179,7 @@ namespace {
 		return l > 0.001f ? d / l : glm::vec3(0, 1, 0);
 	}
 
-	//--- 남은 시간이 줄수록 삑삑 간격이 빨라짐 (0.6초 -> 0.1초)
+	// 남은 시간이 줄수록 삑삑 간격이 빨라짐 (0.6초 -> 0.1초)
 	float beepInterval(float timeLeft) {
 		float k = timeLeft / C4_FUSE_TIME;
 		return 0.1f + 0.5f * k;
@@ -192,41 +192,41 @@ namespace {
 			particles.push_back({ k, pos, vel, 0.0f, life, size, delay });
 		};
 
-		//--- 1) 순간 번쩍 (아주 짧고 큰 흰 빛)
+		// 1) 순간 번쩍 (아주 짧고 큰 흰 빛)
 		add(P_FLASH, c, glm::vec3(0.0f), 0.12f, 7.0f, 0.0f);
-		//--- 2) 불덩어리 여러 개가 겹치며 부풀어 오름
+		// 2) 불덩어리 여러 개가 겹치며 부풀어 오름
 		for (int i = 0; i < FIRE_COUNT; i++) {
 			glm::vec3 d = rndDir();
-			d.y = fabsf(d.y) * 0.8f + 0.2f;  //--- 위쪽으로 더 퍼지게
+			d.y = fabsf(d.y) * 0.8f + 0.2f;  // 위쪽으로 더 퍼지게
 			add(P_FIRE, c + d * rnd(0.2f, 1.2f), d * rnd(2.0f, 6.0f), rnd(0.55f, 0.9f), FIRE_SIZE * rnd(0.6f, 1.0f), rnd(0.0f, 0.08f));
 		}
-		//--- 3) 불티: 빠르게 사방으로, 바닥에 튕김
+		// 3) 불티: 빠르게 사방으로, 바닥에 튕김
 		for (int i = 0; i < SPARK_COUNT; i++) {
 			glm::vec3 d = rndDir();
 			d.y = fabsf(d.y);
 			add(P_SPARK, c, d * rnd(12.0f, 32.0f), rnd(0.5f, 1.2f), rnd(0.08f, 0.16f), 0.0f);
 		}
-		//--- 4) 파편: 무겁게 튀어 올랐다 떨어짐
+		// 4) 파편: 무겁게 튀어 올랐다 떨어짐
 		for (int i = 0; i < DEBRIS_COUNT; i++) {
 			glm::vec3 d = rndDir();
 			d.y = fabsf(d.y) + 0.5f;
 			add(P_DEBRIS, c, glm::normalize(d) * rnd(8.0f, 15.0f), rnd(1.3f, 2.0f), rnd(0.18f, 0.35f), 0.0f);
 		}
-		//--- 5) 연기: 불이 꺼질 때쯤 피어올라 천천히 커짐
+		// 5) 연기: 불이 꺼질 때쯤 피어올라 천천히 커짐
 		for (int i = 0; i < SMOKE_COUNT; i++) {
 			glm::vec3 d = rndDir();
 			add(P_SMOKE, c + d * rnd(0.3f, 1.8f), glm::vec3(d.x * 1.2f, rnd(1.5f, 3.5f), d.z * 1.2f), rnd(1.8f, 2.8f), rnd(1.4f, 2.4f), rnd(0.15f, 0.4f));
 		}
-		//--- 6) 바닥 충격파 고리: 피해 범위(EXPLOSION_RADIUS)까지 퍼짐
+		// 6) 바닥 충격파 고리: 피해 범위(EXPLOSION_RADIUS)까지 퍼짐
 		add(P_RING, glm::vec3(p.x, 0.05f, p.z), glm::vec3(0.0f), 0.45f, EXPLOSION_RADIUS, 0.0f);
 
-		//--- 7) 벽 부수기: 가까운 안쪽 벽을 없애고 그 자리에서 벽 조각이 튐
+		// 7) 벽 부수기: 가까운 안쪽 벽을 없애고 그 자리에서 벽 조각이 튐
 		std::vector<glm::vec3> sizes;
 		std::vector<glm::vec3> broken = maze_break_walls(p, WALL_BREAK_RADIUS, &sizes);
 		for (size_t w = 0; w < broken.size(); w++) {
 			remove_decals_in_box(broken[w], sizes[w] * 0.5f);
 			for (int i = 0; i < CHUNKS_PER_WALL; i++) {
-				//--- 벽 안 아무 곳(보이는 높이 0~8)에서 폭발 반대쪽으로 튐
+				// 벽 안 아무 곳(보이는 높이 0~8)에서 폭발 반대쪽으로 튐
 				glm::vec3 half = sizes[w] * 0.5f;
 				glm::vec3 from(broken[w].x + rnd(-half.x, half.x), rnd(0.5f, 8.0f), broken[w].z + rnd(-half.z, half.z));
 				glm::vec3 away = from - p;
@@ -251,7 +251,7 @@ namespace {
 		b.beepTimer = 0.0f;
 	}
 
-	//--- 날아가는 C4를 한 조각(STEP) 움직이고, 몬스터 -> 벽 -> 바닥 순으로 닿았는지 확인
+	// STEP만큼 움직이고 몬스터 -> 벽 -> 바닥 순으로 충돌 확인
 	void flyStep(Bomb& b, float dt) {
 		b.vel.y -= THROW_GRAVITY * dt;
 		glm::vec3 next = b.pos + b.vel * dt;
@@ -282,14 +282,14 @@ namespace {
 		b.pos = next;
 	}
 
-	//--- C4의 바닥면(모델 -Y)이 붙은 면에 닿도록 세우는 회전
+	// C4의 바닥면(모델 -Y)이 붙은 면에 닿도록 세우는 회전
 	glm::mat4 orient(const Bomb& b) {
 		glm::vec3 Y = b.normal;
 		glm::vec3 X;
 		if (fabsf(Y.y) > 0.9f)
-			X = glm::vec3(cosf(glm::radians(b.yaw)), 0.0f, -sinf(glm::radians(b.yaw)));  //--- 바닥: 던진 방향으로 놓임
+			X = glm::vec3(cosf(glm::radians(b.yaw)), 0.0f, -sinf(glm::radians(b.yaw)));  // 바닥: 던진 방향으로 놓임
 		else
-			X = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), Y));              //--- 벽/몬스터: 가로로 붙음
+			X = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), Y));              // 벽/몬스터: 가로로 붙음
 		glm::vec3 Z = glm::normalize(glm::cross(X, Y));
 		X = glm::cross(Y, Z);
 		glm::mat4 r(1.0f);
@@ -312,7 +312,7 @@ void init_c4()
 
 bool c4_throw(const glm::vec3& eyePos, const glm::vec3& front)
 {
-	//--- 눈앞에서 출발. 벽에 바짝 붙어 있으면 벽 너머로 나가지 않게 눈 위치에서 출발
+	// 눈앞에서 출발. 벽에 바짝 붙어 있으면 벽 너머로 나가지 않게 눈 위치에서 출발
 	glm::vec3 start = eyePos + front * 0.8f + glm::vec3(0.0f, -0.3f, 0.0f);
 	if (maze_blocked_at(start, C4_RADIUS))
 		start = eyePos;
@@ -335,7 +335,7 @@ void update_c4(float dt)
 		Bomb& b = bombs[i];
 
 		if (!b.stuck) {
-			//--- 날아가는 중: 빨라도 벽을 뚫지 않게 잘게 나눠서 이동 (붙기 전에는 타이머가 안 감)
+			// 날아가는 중: 벽 뚫림 방지로 잘게 나눠서 이동
 			float dist = glm::length(b.vel) * dt;
 			int n = (int)ceilf(dist / STEP);
 			if (n < 1) n = 1;
@@ -345,7 +345,7 @@ void update_c4(float dt)
 			continue;
 		}
 
-		//--- 몬스터에 붙어 있으면 몬스터를 따라감. 몬스터가 죽으면 그 자리에서 바닥으로 떨어뜨림
+		// 몬스터에 붙어 있으면 몬스터를 따라감. 몬스터가 죽으면 그 자리에서 바닥으로 떨어뜨림
 		if (b.monster >= 0) {
 			glm::vec3 mp;
 			if (monster_position(b.monster, mp)) {
@@ -385,7 +385,7 @@ void update_c4(float dt)
 		case P_CHUNK:
 			q.vel.y -= PARTICLE_GRAVITY * dt;
 			q.pos += q.vel * dt;
-			if (q.pos.y < q.size) {  //--- 바닥에 튕김
+			if (q.pos.y < q.size) {  // 바닥에 튕김
 				q.pos.y = q.size;
 				q.vel.y = fabsf(q.vel.y) * 0.3f;
 				q.vel.x *= 0.6f; q.vel.z *= 0.6f;
@@ -394,8 +394,8 @@ void update_c4(float dt)
 		case P_FIRE:
 		case P_SMOKE:
 			q.pos += q.vel * dt;
-			q.vel *= (1.0f - fminf(2.5f * dt, 1.0f));      //--- 공기 저항으로 점점 느려짐
-			if (q.kind == P_SMOKE) q.vel.y += 0.8f * dt;   //--- 연기는 계속 조금씩 올라감
+			q.vel *= (1.0f - fminf(2.5f * dt, 1.0f));      // 공기 저항으로 점점 느려짐
+			if (q.kind == P_SMOKE) q.vel.y += 0.8f * dt;   // 연기는 계속 조금씩 올라감
 			break;
 		default:
 			break;
@@ -427,7 +427,7 @@ void draw_c4_world(Shader* shader)
 {
 	for (const Bomb& b : bombs) {
 		if (!b.stuck) {
-			//--- 날아가는 중: 빙글빙글 돌면서 (모델 가운데를 축으로)
+			// 날아가는 중: 빙글빙글 돌면서 (모델 가운데를 축으로)
 			glm::mat4 m = glm::translate(glm::mat4(1.0f), b.pos)
 				* glm::rotate(glm::mat4(1.0f), glm::radians(b.yaw), glm::vec3(0.0f, 1.0f, 0.0f))
 				* glm::rotate(glm::mat4(1.0f), glm::radians(b.spin), glm::vec3(1.0f, 0.0f, 0.0f))
@@ -436,7 +436,7 @@ void draw_c4_world(Shader* shader)
 			continue;
 		}
 		glm::mat4 m = glm::translate(glm::mat4(1.0f), b.pos) * orient(b);
-		//--- LED는 삑 소리에 맞춰 깜빡임 (삑 직후 잠깐 켜짐)
+		// LED는 삑 소리에 맞춰 깜빡임 (삑 직후 잠깐 켜짐)
 		bool led = b.beepTimer > beepInterval(b.timer) * 0.5f;
 		c4_draw_model(shader, m, led);
 	}
@@ -444,7 +444,7 @@ void draw_c4_world(Shader* shader)
 	if (particles.empty())
 		return;
 
-	//--- 불 색: 흰색 -> 노랑 -> 주황 -> 검붉은색
+	// 불 색: 흰색 -> 노랑 -> 주황 -> 검붉은색
 	auto fireColor = [](float k) {
 		if (k < 0.15f) return glm::mix(glm::vec3(1.0f, 1.0f, 0.85f), glm::vec3(1.0f, 0.85f, 0.3f), k / 0.15f);
 		if (k < 0.5f)  return glm::mix(glm::vec3(1.0f, 0.85f, 0.3f), glm::vec3(1.0f, 0.4f, 0.05f), (k - 0.15f) / 0.35f);
@@ -455,7 +455,7 @@ void draw_c4_world(Shader* shader)
 	for (const Particle& q : particles) {
 		if (q.delay > 0.0f)
 			continue;
-		float k = q.t / q.life;  //--- 0 -> 1
+		float k = q.t / q.life;  // 0 -> 1
 		glm::vec3 scale(1.0f), col(1.0f);
 		bool unlit = true;
 
@@ -465,8 +465,8 @@ void draw_c4_world(Shader* shader)
 			col = glm::vec3(1.0f, 1.0f, 0.9f);
 			break;
 		case P_FIRE: {
-			float grow = fminf(k / 0.2f, 1.0f);                     //--- 처음 20%에 확 부풀고
-			float shrink = k < 0.5f ? 1.0f : 1.0f - (k - 0.5f) / 0.5f;  //--- 후반에 쪼그라듦
+			float grow = fminf(k / 0.2f, 1.0f);                     // 처음 20%에 확 부풀고
+			float shrink = k < 0.5f ? 1.0f : 1.0f - (k - 0.5f) / 0.5f;  // 후반에 쪼그라듦
 			scale = glm::vec3(q.size * (0.3f + 0.7f * grow) * shrink);
 			col = fireColor(k);
 			break;
@@ -480,7 +480,7 @@ void draw_c4_world(Shader* shader)
 			col = glm::vec3(0.12f, 0.1f, 0.09f);
 			unlit = false;
 			break;
-		case P_CHUNK:  //--- 벽 조각: 벽 색 (maze.cpp WALL_COLOR)
+		case P_CHUNK:  // 벽 조각: 벽 색 (maze.cpp WALL_COLOR)
 			scale = glm::vec3(q.size * (k < 0.8f ? 1.0f : (1.0f - k) / 0.2f));
 			col = glm::vec3(0.85f, 0.85f, 0.85f);
 			unlit = false;
@@ -494,8 +494,8 @@ void draw_c4_world(Shader* shader)
 			break;
 		}
 		case P_RING: {
-			float r = q.size * (1.0f - (1.0f - k) * (1.0f - k));    //--- 빠르게 퍼졌다가 느려짐
-			scale = glm::vec3(r, 0.08f * (1.0f - k) + 0.01f, r);     //--- 납작한 원판
+			float r = q.size * (1.0f - (1.0f - k) * (1.0f - k));    // 빠르게 퍼졌다가 느려짐
+			scale = glm::vec3(r, 0.08f * (1.0f - k) + 0.01f, r);     // 납작한 원판
 			col = glm::mix(glm::vec3(1.0f, 0.75f, 0.35f), glm::vec3(0.45f, 0.15f, 0.05f), k);
 			break;
 		}
@@ -523,7 +523,7 @@ glm::mat4 c4_camera_shake(const glm::vec3& cameraPos)
 	}
 	if (amp <= 0.0f)
 		return glm::mat4(1.0f);
-	//--- 매 프레임 조금씩 다른 방향으로 흔들기 (위치 + 살짝 기울기)
+	// 매 프레임 조금씩 다른 방향으로 흔들기 (위치 + 살짝 기울기)
 	glm::vec3 off(rnd(-amp, amp), rnd(-amp, amp), rnd(-amp, amp) * 0.3f);
 	return glm::rotate(glm::mat4(1.0f), glm::radians(rnd(-amp, amp) * 3.0f), glm::vec3(0.0f, 0.0f, 1.0f))
 		* glm::translate(glm::mat4(1.0f), off);

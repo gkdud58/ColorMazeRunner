@@ -97,11 +97,11 @@ void init_decals()
 void spawn_decal(const glm::vec3& pos, const glm::vec3& normal, const glm::vec3& color)
 {
 	if ((int)paints.size() >= countPaint)
-		paints.erase(paints.begin());  //--- 가장 오래된 것부터 지움 (bullet.cpp와 같은 방식)
+		paints.erase(paints.begin());  // 가장 오래된 것부터 지움 (bullet.cpp와 같은 방식)
 
 	glm::vec3 n = glm::normalize(normal);
 
-	//--- 법선에 수직인 두 축을 만들어서 사각형이 벽 표면을 바라보게 함 (gun.cpp의 makeBox와 같은 방식)
+	// 법선에 수직인 두 축을 만들어서 사각형이 벽 표면을 바라보게 함
 	glm::vec3 u(1, 0, 0);
 	if (fabs(n.y) < 0.9f)
 		u = glm::normalize(glm::cross(glm::vec3(0, 1, 0), n));
@@ -129,7 +129,7 @@ void spawn_decal(const glm::vec3& pos, const glm::vec3& normal, const glm::vec3&
 
 void remove_decals_in_box(const glm::vec3& center, const glm::vec3& half)
 {
-	glm::vec3 h = half + glm::vec3(0.3f);  //--- 벽 표면에 살짝 떠 있는 물감까지
+	glm::vec3 h = half + glm::vec3(0.3f);  // 벽 표면에 살짝 떠 있는 물감까지
 	for (size_t i = 0; i < paints.size();) {
 		glm::vec3 p = glm::vec3(paints[i].model[3]);
 		if (fabsf(p.x - center.x) <= h.x && fabsf(p.y - center.y) <= h.y && fabsf(p.z - center.z) <= h.z) {
@@ -146,7 +146,7 @@ void draw_decals(Shader* shader)
 		return;
 
 	shader->setBool("useTexture", true);
-	shader->setInt("unlit", 1);  //--- 물감이라 조명 영향 없이 고른 색 그대로
+	shader->setInt("unlit", 1);  // 물감이라 조명 영향 없이 고른 색 그대로
 	shader->setInt("outTexture", 0);
 	glActiveTexture(GL_TEXTURE0);
 

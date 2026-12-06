@@ -1,4 +1,4 @@
-﻿#include "bullet.h"
+#include "bullet.h"
 #include "Shader.h"
 #include "Camera.h"
 #include "gun.h"
@@ -14,21 +14,21 @@
 #include <gl/glm/glm.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
 
-bool maze_blocked_at(const glm::vec3& pos, float radius);  //--- maze.cpp
-bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal);  //--- maze.cpp
+bool maze_blocked_at(const glm::vec3& pos, float radius);  // maze.cpp
+bool maze_wall_hit_point(const glm::vec3& pos, float radius, glm::vec3& outPoint, glm::vec3& outNormal);  // maze.cpp
 
 bool monster_hit(const glm::vec3& pos, float radius, int paintColorIndex);
 
 namespace {
 	//====================== 총알 조절은 여기서 ======================
-	const float BULLET_RADIUS = 0.09f;     //--- 물감 공 크기
-	const float BULLET_SPEED = 60.0f;      //--- 초당 이동 거리
-	const float BULLET_GRAVITY = 6.0f;     //--- 아래로 떨어지는 정도 (0이면 일직선)
-	const float BULLET_LIFE = 3.0f;        //--- 몇 초 뒤 사라질지
-	const float FIRE_RATE = 14.0f;         //--- 누르고 있을 때 초당 발사 수 (누르는 순간 첫 발은 바로 나감)
-	const float SPREAD = 0.012f;           //--- 탄 퍼짐 (0이면 전부 정확히 조준선으로)
-	const float AIM_DISTANCE = 60.0f;      //--- 조준선이 가리키는 지점까지 거리 (총구에서 이쪽으로 쏨)
-	const float STEP = 0.08f;              //--- 벽 뚫림 방지: 한 번에 이 거리씩 나눠서 충돌 검사 (총알 반지름의 2배보다 좁아야 틈 없이 다 걸림)
+	const float BULLET_RADIUS = 0.09f;     // 물감 공 크기
+	const float BULLET_SPEED = 60.0f;      // 초당 이동 거리
+	const float BULLET_GRAVITY = 6.0f;     // 아래로 떨어지는 정도 (0이면 일직선)
+	const float BULLET_LIFE = 3.0f;        // 몇 초 뒤 사라질지
+	const float FIRE_RATE = 14.0f;         // 누르고 있을 때 초당 발사 수 (누르는 순간 첫 발은 바로 나감)
+	const float SPREAD = 0.012f;           // 탄 퍼짐 (0이면 전부 정확히 조준선으로)
+	const float AIM_DISTANCE = 60.0f;      // 조준선이 가리키는 지점까지 거리 (총구에서 이쪽으로 쏨)
+	const float STEP = 0.08f;              // 벽 뚫림 방지: 충돌 검사 간격 (총알 반지름의 2배보다 좁게)
 	const int MAX_BULLETS = 400;
 
 	//====================== 상태 ======================
@@ -44,7 +44,7 @@ namespace {
 	};
 
 	std::vector<Bullet> bullets;
-	float fireTimer = 1.0f;  //--- 1 이상이 되면 한 발 발사 (처음부터 1이라 첫 클릭에 바로 나감)
+	float fireTimer = 1.0f;  // 1 이상이면 발사
 
 	GLuint sphereVao = 0, sphereVbo = 0;
 	int sphereCount = 0;
@@ -54,7 +54,7 @@ namespace {
 		return a + (b - a) * (rand() / (float)RAND_MAX);
 	}
 
-	//--- 공 메시 (반지름 1). 위도/경도로 나눈 구, 위치+법선
+	// 공 메시 (반지름 1). 위도/경도로 나눈 구, 위치+법선
 	void makeSphere(int stacks, int slices)
 	{
 		std::vector<float> d;
@@ -63,7 +63,7 @@ namespace {
 		};
 		auto push = [&d](const glm::vec3& p) {
 			d.push_back(p.x); d.push_back(p.y); d.push_back(p.z);
-			d.push_back(p.x); d.push_back(p.y); d.push_back(p.z);  //--- 구는 위치 = 법선
+			d.push_back(p.x); d.push_back(p.y); d.push_back(p.z);  // 구는 위치 = 법선
 		};
 		const float PI = 3.14159265f;
 		for (int i = 0; i < stacks; i++) {
@@ -88,16 +88,15 @@ namespace {
 		glEnableVertexAttribArray(1);
 	}
 
-	//--- 이 위치에서 총알이 무언가에 닿았는지 (바닥 또는 벽)
+	// 이 위치에서 총알이 무언가에 닿았는지 (바닥 또는 벽)
 	bool hitsSomething(const glm::vec3& p)
 	{
-		if (p.y - BULLET_RADIUS <= 0.0f)  //--- 바닥 (y = 0)
+		if (p.y - BULLET_RADIUS <= 0.0f)  // 바닥 (y = 0)
 			return true;
 		return maze_blocked_at(p, BULLET_RADIUS);
 	}
 
-	//--- from -> to 구간을 STEP씩 나눠 검사. 중간에 닿으면 true.
-	//--- outHitPos를 주면 실제로 처음 닿은 지점을 채워줌 (to는 한 프레임 끝 지점이라 벽을 넘어간 곳일 수 있어서)
+	// from -> to 구간을 STEP씩 나눠 검사. outHitPos에 실제로 처음 닿은 지점을 채워줌
 	bool sweepHits(const glm::vec3& from, const glm::vec3& to, glm::vec3* outHitPos = nullptr)
 	{
 		glm::vec3 delta = to - from;
@@ -119,17 +118,17 @@ namespace {
 	{
 		glm::vec3 muzzle = gun_muzzle_world(camera);
 
-		//--- 눈과 총구 사이에 벽이 있으면(벽에 바짝 붙어서 쏨) 총알이 벽 너머로 나가지 않게 막는다
+		// 벽에 바짝 붙어서 쏘면 총알이 벽을 뚫고 나가지 않게 막음
 		if (sweepHits(camera->position, muzzle))
 			return;
 
-		//--- 총구에서 "조준선이 가리키는 먼 지점"을 향해 쏜다 -> 총이 오른쪽 아래에 있어도 조준선으로 날아감
+		// 조준선이 가리키는 먼 지점을 향해 쏜다 (총이 화면 아래에 있어도 조준선으로 날아감)
 		glm::vec3 target = camera->position + camera->front() * AIM_DISTANCE;
 		glm::vec3 dir = glm::normalize(target - muzzle);
 		dir = glm::normalize(dir + glm::vec3(randRange(-SPREAD, SPREAD), randRange(-SPREAD, SPREAD), randRange(-SPREAD, SPREAD)));
 
 		if ((int)bullets.size() >= MAX_BULLETS)
-			bullets.erase(bullets.begin());  //--- 너무 많으면 가장 오래된 것부터 지움
+			bullets.erase(bullets.begin());  // 너무 많으면 가장 오래된 것부터 지움
 
 		// 보색 판정 추가
 		bullets.push_back({ muzzle, dir * BULLET_SPEED, get_paint_color(), get_paint_index(), BULLET_LIFE });
@@ -145,7 +144,7 @@ void init_bullets()
 
 void update_bullets(GLFWwindow* window, const Camera* camera, float dt)
 {
-	//--- 발사: 좌클릭을 누르는 순간 바로 한 발, 누르고 있으면 FIRE_RATE로 연사. 팔레트(F)를 여는 중에는 쏘지 않음
+	// 발사: 좌클릭을 누르는 순간 바로 한 발, 누르고 있으면 FIRE_RATE로 연사. 팔레트(F)를 여는 중에는 쏘지 않음
 	bool trigger = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
 	if (trigger && !is_palette_open()) {
 		fireTimer += dt * FIRE_RATE;
