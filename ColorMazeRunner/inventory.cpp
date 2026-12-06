@@ -14,6 +14,7 @@
 int player_hp();      //--- playmode.cpp
 int player_max_hp();  //--- playmode.cpp
 void draw_item_icon(Shader* shader, ItemType type, const glm::mat4& model);  //--- item.cpp
+void minimap_reveal_area(const glm::vec3& center);  //--- playmode.cpp: 미니맵 30x30 밝히기
 
 namespace {
 	//====================== 아이템 창 조절은 여기서 ======================
@@ -46,6 +47,10 @@ namespace {
 	struct Slot { ItemType type; int count; };
 	Slot slots[INVENTORY_SLOTS];
 	int selected = 0;
+
+	bool adminItems = false;                 //--- 관리자 모드: 아이템이 안 줄어듦
+	Slot savedSlots[INVENTORY_SLOTS];        //--- 관리자 모드 켜기 전 아이템 (끄면 돌려놓음)
+	const ItemType ADMIN_ITEMS[] = { ITEM_C4, ITEM_KEY, ITEM_RAINBOW, ITEM_LANTERN };
 
 	GLuint quadVao = 0;
 	Shader* hud = nullptr;  //--- 그리는 동안만 씀
@@ -266,7 +271,10 @@ namespace {
 		case ITEM_RAINBOW:
 			rainbowTime = fminf(rainbowTime + RAINBOW_DURATION, RAINBOW_MAX);
 			return true;
-		//--- 열쇠는 문에서 inventory_remove로 씀. 조명은 효과가 정해지면 여기에 추가
+		case ITEM_LANTERN:
+			minimap_reveal_area(eyePos);  //--- 지금 서 있는 자리 기준 xz 30x30이 미니맵에서 밝혀짐
+			return true;
+		//--- 열쇠는 문에서 inventory_remove로 씀
 		default:      return false;
 		}
 	}
@@ -276,6 +284,7 @@ void init_inventory()
 {
 	for (Slot& s : slots) s = { ITEM_NONE, 0 };
 	selected = 0;
+	adminItems = false;
 	if (quadVao == 0)
 		makeQuad();
 	if (texQuadVao == 0) {
@@ -321,6 +330,8 @@ bool inventory_remove(ItemType type, int count)
 {
 	if (inventory_count(type) < count)
 		return false;
+	if (adminItems)
+		return true;  //--- 관리자 모드: 써도 안 줄어듦
 	for (Slot& s : slots) {
 		if (s.type != type) continue;
 		int take = count < s.count ? count : s.count;
@@ -344,6 +355,23 @@ bool rainbow_active()
 	return rainbowTime > 0.0f;
 }
 
+void inventory_set_admin(bool on)
+{
+	if (on == adminItems)
+		return;
+	if (on) {
+		for (int i = 0; i < INVENTORY_SLOTS; i++) savedSlots[i] = slots[i];
+		for (int i = 0; i < INVENTORY_SLOTS; i++) slots[i] = { ITEM_NONE, 0 };
+		int n = (int)(sizeof(ADMIN_ITEMS) / sizeof(ADMIN_ITEMS[0]));
+		for (int i = 0; i < n && i < INVENTORY_SLOTS; i++)
+			slots[i] = { ADMIN_ITEMS[i], MAX_STACK };  //--- 1: C4, 2: 열쇠, 3: 무지개 물감, 4: 조명
+	}
+	else {
+		for (int i = 0; i < INVENTORY_SLOTS; i++) slots[i] = savedSlots[i];
+	}
+	adminItems = on;
+}
+
 void inventory_select(int slot)
 {
 	if (slot < 0 || slot >= INVENTORY_SLOTS || slot == selected)
@@ -358,6 +386,8 @@ void inventory_use(const glm::vec3& eyePos, const glm::vec3& front)
 		return;
 	if (!useItem(s.type, eyePos, front))
 		return;
+	if (adminItems)
+		return;  //--- 관리자 모드: 써도 안 줄어듦
 	if (--s.count <= 0)
 		s = { ITEM_NONE, 0 };
 }

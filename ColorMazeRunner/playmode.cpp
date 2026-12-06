@@ -66,6 +66,9 @@ namespace {
 	const int MASK_RES = 256;                //--- 방문 마스크 텍스처 해상도
 	const float MASK_WORLD_HALF = 110.0f;    //--- 미니맵 top_proj 범위와 맞춤 (-110~110)
 	const float MASK_REVEAL_RADIUS = 5.0f;   //--- 플레이어 기준 xz 5,5 원 안이 밝혀짐
+	const float LANTERN_REVEAL_SIZE = 30.0f; //--- 조명 아이템: 쓴 자리 기준 xz 30x30 네모가 미니맵에서 밝혀짐
+	std::vector<glm::vec3> pendingReveals;   //--- 조명을 쓴 자리 (다음 마스크 갱신 때 한 번 그리고 비움)
+	GLuint revealSquareVao = 0, revealSquareVbo = 0;  //--- xz -1~1 네모 (조명 아이템용)
 
 	// 플레이어 카메라 y축
 	const float PLAYER_EYE_HEIGHT = 3.5f;
@@ -588,6 +591,25 @@ namespace {
 		glEnableVertexAttribArray(0);
 		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
 		glEnableVertexAttribArray(1);
+
+		//--- 조명 아이템으로 밝히는 네모 (xz 평면 -1~1, 나중에 스케일로 키움)
+		float sq[] = {
+			-1.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f,
+			 1.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f,
+			 1.0f, 0.0f,  1.0f, 0.0f, 1.0f, 0.0f,
+			-1.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f,
+			 1.0f, 0.0f,  1.0f, 0.0f, 1.0f, 0.0f,
+			-1.0f, 0.0f,  1.0f, 0.0f, 1.0f, 0.0f,
+		};
+		glGenVertexArrays(1, &revealSquareVao);
+		glBindVertexArray(revealSquareVao);
+		glGenBuffers(1, &revealSquareVbo);
+		glBindBuffer(GL_ARRAY_BUFFER, revealSquareVbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(sq), sq, GL_STATIC_DRAW);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+		glEnableVertexAttribArray(1);
 	}
 
 	//--- 플레이어 주변을 마스크에 덧그림. 지운 적이 없어서(GL_MAX) 한 번 밝아진 곳은 계속 밝음
@@ -618,6 +640,16 @@ namespace {
 		floorShader->setVec3("topColor", glm::vec3(1.0f));
 		glBindVertexArray(revealVao);
 		glDrawArrays(GL_TRIANGLES, 0, revealVertCount);
+
+		//--- 조명 아이템을 쓴 자리: 30x30 네모를 밝힘 (한 번 그리면 마스크에 계속 남음)
+		glBindVertexArray(revealSquareVao);
+		for (const glm::vec3& c : pendingReveals) {
+			float half = LANTERN_REVEAL_SIZE * 0.5f;
+			floorShader->setMat4("model", glm::translate(glm::mat4(1.0f), glm::vec3(c.x, 0.0f, c.z))
+				* glm::scale(glm::mat4(1.0f), glm::vec3(half, 1.0f, half)));
+			glDrawArrays(GL_TRIANGLES, 0, 6);
+		}
+		pendingReveals.clear();
 
 		glBlendEquation(GL_FUNC_ADD);  //--- 다른 곳에서 쓰는 기본값으로 복구
 		glDisable(GL_BLEND);
@@ -790,6 +822,11 @@ namespace {
 		//--- 깊이 테스트를 꺼놓고 그리므로, 몬스터보다 나중에 그려야 몸 위에 안 덮인다
 		draw_health_bars(view, projection);
 	}
+}
+
+//--- 조명 아이템 (inventory.cpp): 이 자리 기준 xz 30x30을 미니맵에서 밝힘 (다음 프레임 마스크 갱신 때 그림)
+void minimap_reveal_area(const glm::vec3& center) {
+	pendingReveals.push_back(center);
 }
 
 //--- 몬스터 종류별 키와 머리 위치 (enemy.cpp 모델 크기 x 0.13, 발밑 pos.y 기준)
@@ -1054,8 +1091,10 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 	if (action != GLFW_PRESS)
 		return;
 
-	if (key == GLFW_KEY_M)
+	if (key == GLFW_KEY_M) {
 		camera->toggleAdminMode();
+		inventory_set_admin(camera->adminMode);  //--- 관리자 모드면 모든 아이템 (테스트용)
+	}
 
 	//--- E: 문 앞이면 문 (열쇠로 열기), 아니면 상자
 	if (key == GLFW_KEY_E && !door_interact(camera->position))

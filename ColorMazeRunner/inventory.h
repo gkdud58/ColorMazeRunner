@@ -21,3 +21,6 @@ void draw_inventory(Shader* shader, int screenW, int screenH);
 
 //--- 무지개 물감 효과: 쓰면 RAINBOW_DURATION초 동안 아무 색으로 쏴도 몬스터에게 피해가 들어감
 bool rainbow_active();
+
+//--- 관리자 모드(M): 켜면 모든 아이템을 꽉 채우고 써도 안 줄어듦, 끄면 원래 갖고 있던 걸로 돌아감 (테스트용)
+void inventory_set_admin(bool on);
