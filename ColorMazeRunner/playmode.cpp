@@ -70,7 +70,7 @@ namespace {
 	const int MASK_RES = 256;                //--- 방문 마스크 텍스처 해상도
 	const float MASK_WORLD_HALF = 110.0f;    //--- 미니맵 top_proj 범위와 맞춤 (-110~110)
 	const float MASK_REVEAL_RADIUS = 5.0f;   //--- 플레이어 기준 xz 5,5 원 안이 밝혀짐
-	const float LANTERN_REVEAL_SIZE = 30.0f; //--- 조명 아이템: 쓴 자리 기준 xz 30x30 네모가 미니맵에서 밝혀짐
+	const float LANTERN_REVEAL_SIZE = 60.0f; //--- 조명 아이템: 쓴 자리 기준 xz 30x30 네모가 미니맵에서 밝혀짐
 	std::vector<glm::vec3> pendingReveals;   //--- 조명을 쓴 자리 (다음 마스크 갱신 때 한 번 그리고 비움)
 	GLuint revealSquareVao = 0, revealSquareVbo = 0;  //--- xz -1~1 네모 (조명 아이템용)
 

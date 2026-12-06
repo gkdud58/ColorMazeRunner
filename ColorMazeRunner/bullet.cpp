@@ -28,7 +28,7 @@ namespace {
 	const float FIRE_RATE = 14.0f;         //--- 누르고 있을 때 초당 발사 수 (누르는 순간 첫 발은 바로 나감)
 	const float SPREAD = 0.012f;           //--- 탄 퍼짐 (0이면 전부 정확히 조준선으로)
 	const float AIM_DISTANCE = 60.0f;      //--- 조준선이 가리키는 지점까지 거리 (총구에서 이쪽으로 쏨)
-	const float STEP = 0.25f;              //--- 벽 뚫림 방지: 한 번에 이 거리씩 나눠서 충돌 검사
+	const float STEP = 0.08f;              //--- 벽 뚫림 방지: 한 번에 이 거리씩 나눠서 충돌 검사 (총알 반지름의 2배보다 좁아야 틈 없이 다 걸림)
 	const int MAX_BULLETS = 400;
 
 	//====================== 상태 ======================
@@ -96,16 +96,22 @@ namespace {
 		return maze_blocked_at(p, BULLET_RADIUS);
 	}
 
-	//--- from -> to 구간을 STEP씩 나눠 검사. 중간에 닿으면 true
-	bool sweepHits(const glm::vec3& from, const glm::vec3& to)
+	//--- from -> to 구간을 STEP씩 나눠 검사. 중간에 닿으면 true.
+	//--- outHitPos를 주면 실제로 처음 닿은 지점을 채워줌 (to는 한 프레임 끝 지점이라 벽을 넘어간 곳일 수 있어서)
+	bool sweepHits(const glm::vec3& from, const glm::vec3& to, glm::vec3* outHitPos = nullptr)
 	{
 		glm::vec3 delta = to - from;
 		float len = glm::length(delta);
 		int steps = (int)ceil(len / STEP);
 		if (steps < 1) steps = 1;
-		for (int s = 1; s <= steps; s++)
-			if (hitsSomething(from + delta * (s / (float)steps)))
+		for (int s = 1; s <= steps; s++) {
+			glm::vec3 p = from + delta * (s / (float)steps);
+			if (hitsSomething(p)) {
+				if (outHitPos)
+					*outHitPos = p;
 				return true;
+			}
+		}
 		return false;
 	}
 
@@ -166,15 +172,17 @@ void update_bullets(GLFWwindow* window, const Camera* camera, float dt)
 			continue;
 		}
 
-		if (b.life <= 0.0f || sweepHits(b.pos, next)) {
+		glm::vec3 hitPos = next;
+		bool blocked = sweepHits(b.pos, next, &hitPos);
+		if (b.life <= 0.0f || blocked) {
 			glm::vec3 hitPoint, hitNormal;
 			// 벽
-			if (maze_wall_hit_point(next, BULLET_RADIUS, hitPoint, hitNormal)) {
+			if (blocked && maze_wall_hit_point(hitPos, BULLET_RADIUS, hitPoint, hitNormal)) {
 				spawn_decal(hitPoint, hitNormal, b.color);
 			}
 			// 바닥
-			else if (next.y - BULLET_RADIUS <= 0.0f) {
-				spawn_decal(glm::vec3(next.x, 0.0f, next.z), glm::vec3(0.0f, 1.0f, 0.0f), b.color);
+			else if (blocked && hitPos.y - BULLET_RADIUS <= 0.0f) {
+				spawn_decal(glm::vec3(hitPos.x, 0.0f, hitPos.z), glm::vec3(0.0f, 1.0f, 0.0f), b.color);
 			}
 			bullets[i] = bullets.back();
 			bullets.pop_back();
