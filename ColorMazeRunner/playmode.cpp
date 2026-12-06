@@ -96,9 +96,12 @@ namespace {
 		SoundHandle fuseSoundHandle;   //--- 크리퍼: 번쩍거리는 중 나는 소리 (취소되면 끊어야 함)
 		float zombieSoundTimer = 0.0f; //--- 좀비: 다음 zombie_sound까지 남은 시간
 		bool hitSoundPlayed = false;   //--- 엔더맨: enderman_sound를 이미 냈는지 (처음 맞았을 때 한 번만)
+		
 	};
 
 	std::vector<Monster> monsters;
+
+	float fog_density = 0.85f;
 
 	int randomColorIndex() {
 		return rand() % get_palette_color_count();
@@ -732,6 +735,17 @@ namespace {
 		floorShader->setMat4("view", view);
 		floorShader->setMat4("projection", projection);
 		floorShader->setVec3("lightPos", lightPos);
+
+		//Fog
+		floorShader->setVec3("fogColor", glm::vec3(0.6f, 0.65f, 0.7f));
+		floorShader->setVec2("fogMin", glm::vec2(-110.0f, -110.0f));
+		floorShader->setVec2("fogMax", glm::vec2(-10.0f, -10.0f));
+
+		floorShader->setVec2("fogMin2", glm::vec2(20.0f, 20.0f));
+		floorShader->setVec2("fogMax2", glm::vec2(110.0f, 110.0f));
+		floorShader->setFloat("fogMargin", 15.0f);
+		floorShader->setFloat("fogDensity", fog_density);
+
 		floorShader->setVec3("lightColor", lightColor);
 		floorShader->setVec3("viewPos", camera->position);
 		floorShader->setBool("lightOn", true);
@@ -920,6 +934,17 @@ void playmode::render()
 	floorShader->setMat4("projection", proj);
 
 	floorShader->setVec3("lightPos", lightPos);
+
+	// Fog
+	floorShader->setVec3("fogColor", glm::vec3(0.6f, 0.65f, 0.7f));
+	floorShader->setVec2("fogMin", glm::vec2(-110.0f, -110.0f));
+	floorShader->setVec2("fogMax", glm::vec2(-10.0f, -10.0f));
+
+	floorShader->setVec2("fogMin2", glm::vec2(20.0f, 20.0f));
+	floorShader->setVec2("fogMax2", glm::vec2(110.0f, 110.0f));
+	floorShader->setFloat("fogMargin", 15.0f);
+	floorShader->setFloat("fogDensity", fog_density);
+
 	floorShader->setVec3("lightColor", lightColor);
 	floorShader->setVec3("viewPos", camera->position);
 	floorShader->setBool("lightOn", true);

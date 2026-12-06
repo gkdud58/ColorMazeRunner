@@ -12,6 +12,14 @@ uniform vec3 viewPos;      //--- 카메라 위치
 uniform bool lightOn;      //--- m: 조명 켜기/끄기
 uniform bool unlit;        //--- true: 조명 계산 없이 objectColor 그대로 (조명 표시 도형, 궤도)
 
+uniform vec3 fogColor;
+uniform vec2 fogMin;
+uniform vec2 fogMax;
+uniform vec2 fogMin2;
+uniform vec2 fogMax2;
+uniform float fogMargin;
+uniform float fogDensity;
+
 uniform sampler2D outTexture;  //--- 강의 네이밍
 uniform bool useTexture;
 
@@ -65,5 +73,26 @@ void main()
 	}
 
 	vec3 result = (ambient + diffuse + specular) * baseColor;
+
+	float edgeDist1 = min(
+		min(FragPos.x - fogMin.x, fogMax.x - FragPos.x),
+		min(FragPos.z - fogMin.y, fogMax.y - FragPos.z)
+	);
+	float areaFactor1 = clamp(edgeDist1 / fogMargin, 0.0, 1.0);
+
+	float edgeDist2 = min(
+		min(FragPos.x - fogMin2.x, fogMax2.x - FragPos.x),
+		min(FragPos.z - fogMin2.y, fogMax2.y - FragPos.z)
+	);
+	float areaFactor2 = clamp(edgeDist2 / fogMargin, 0.0, 1.0);
+
+	float areaFactor = max(areaFactor1, areaFactor2);  //--- 둘 중 하나라도 안쪽이면 적용
+
+	float camDist = length(viewPos - FragPos);
+	float distFactor = 1.0 - exp(-0.08 * camDist);  // 0.035는 안개 짙어지는 속도, 값 키우면 더 빨리 뿌옇게 됨
+
+	float fogFactor = areaFactor * distFactor * fogDensity;
+	result = mix(result, fogColor, fogFactor);
+	
 	FragColor = vec4(result, 1.0);
 }
