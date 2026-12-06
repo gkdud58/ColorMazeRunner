@@ -87,6 +87,13 @@ namespace {
 	glm::vec3 introCamPos;   //--- 타이틀씬에서 고정된 카메라 위치. Start 눌러도 여기서 그대로 시작함
 	float introCamYaw = 0.0f;
 
+	//--- 죽었을 때: 조작 막고 하늘을 보면서 빙글 도는 연출을 잠깐 보여준 뒤 스폰 위치로 되돌림
+	bool dying = false;
+	float deathTimer = 0.0f;
+	const float DEATH_ANIM_TIME = 1.6f;
+	const float DEATH_SPIN_SPEED = 260.0f;  //--- yaw 회전 속도 (도/초)
+	const float DEATH_PITCH_SPEED = 90.0f;  //--- pitch가 하늘(89도)로 올라가는 속도 (도/초)
+
 	GLuint zombieTex, steveTex, rakkoTex, endermanTex, criperTex, snowmanTex, mikuTex;
 
 	enum MonsterType { MONSTER_ZOMBIE, MONSTER_CRIPER, MONSTER_ENDERMAN };
@@ -247,8 +254,34 @@ namespace {
 		if (amount > 0 && playerHp > 0)
 			sound_play("Resources/player_hurt.mp3", 0.9f);  //--- 플레이어가 맞았을 때 (좀비/엔더맨 공격, 크리퍼 폭발)
 		playerHp -= amount;
+		if (playerHp <= 0 && !dying) {
+			//--- 인벤토리/몬스터 등 다른 상태는 그대로 두고, 하늘 보며 도는 연출 후 스폰 위치로 되돌림
+			dying = true;
+			deathTimer = 0.0f;
+		}
 		if (playerHp < 0)
 			playerHp = 0;
+	}
+
+	//--- 죽어서 하늘 보며 빙글 도는 연출 중이면 true. 연출이 끝나면 스폰 위치로 되돌리고 false를 반환
+	bool update_player_death(float dt) {
+		if (!dying)
+			return false;
+
+		deathTimer += dt;
+		camera->pitch += DEATH_PITCH_SPEED * dt;  //--- 하늘(89도)을 보도록 위로 꺾임
+		if (camera->pitch > 89.0f)
+			camera->pitch = 89.0f;
+		camera->yaw += DEATH_SPIN_SPEED * dt;     //--- 빙글빙글 회전
+
+		if (deathTimer >= DEATH_ANIM_TIME) {
+			dying = false;
+			playerHp = PLAYER_MAX_HP;
+			camera->position = introCamPos;
+			camera->yaw = introCamYaw;
+			camera->pitch = 0.0f;
+		}
+		return true;
 	}
 
 	float randRangeMonster(float a, float b) {
@@ -996,6 +1029,10 @@ void playmode::update(GLFWwindow* window, float dt)
 	if (update_ending(dt, camera))
 		return;
 
+	//--- 죽으면 조작을 막고 하늘 보며 도는 연출 후 스폰 위치로 되돌림
+	if (update_player_death(dt))
+		return;
+
 	camera->processKeyboard(window, dt);
 	update_gun(window, camera, dt);
 	update_palette(window, dt);
@@ -1152,8 +1189,8 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 		return;
 	}
 
-	if (ending_active())
-		return;  //--- 엔딩 중엔 조작 막음
+	if (ending_active() || dying)
+		return;  //--- 엔딩/죽는 연출 중엔 조작 막음
 
 	if (key == GLFW_KEY_M) {
 		camera->toggleAdminMode();
@@ -1174,8 +1211,8 @@ void playmode::KeyCallback(GLFWwindow* window, int key, int action)
 
 void playmode::onMouseMove(GLFWwindow* window, double xpos, double ypos)
 {
-	if (introState != INTRO_DONE || ending_active())
-		return;  //--- 타이틀씬/엔딩 중엔 마우스로 시점이 안 돌아가게
+	if (introState != INTRO_DONE || ending_active() || dying)
+		return;  //--- 타이틀씬/엔딩/죽는 연출 중엔 마우스로 시점이 안 돌아가게
 
 	//--- F를 눌러 팔레트가 열려 있으면: 마우스는 시점 회전이 아니라 색 고르는 방향으로 씀
 	if (is_palette_open())
